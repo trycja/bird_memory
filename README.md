@@ -55,8 +55,6 @@ The progress Worker is separate from the legacy eBird Worker. For local cross-de
 
 The interface uses the locally bundled [Inter font](https://github.com/rsms/inter), licensed under the [SIL Open Font License](./fonts/Inter-LICENSE.txt).
 
-The background image is stored locally in `assets/background.jpg`.
-
 ## Tests
 
 Run the Worker and game tests with `node --test tests/*.test.mjs`. They use Node's built-in test runner and do not require external packages. The progress Worker database tests require Node 22.13 or later with built-in SQLite; older versions skip those tests.

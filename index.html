@@ -27,10 +27,10 @@
       min-height: 100vh;
       display: flex;
       flex-direction: column;
-      background: linear-gradient(#03100f66, #03100f66), url("assets/background.jpg") center / cover no-repeat fixed;
+      background: linear-gradient(#03100f66, #03100f66);
     }
     main { width: 100%; max-width: 760px; margin: 0 auto; flex: 1; display: flex; flex-direction: column; }
-    header { margin: 0 0 2rem; text-align: left; }
+    header { margin: 0 0 1rem; text-align: left; }
     h1 {
       margin: 0;
       color: #e8e3dc;
@@ -84,20 +84,95 @@
     a { color: #a9dfe9; }
     h1 a { color: inherit; text-decoration: none; }
     h1 a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+    /* "Bird" pinned to the top, "Words" to the bottom of the brand box; the box padding gives equal spacing on left, top and bottom. */
+    .brand h1 { display: flex; flex: 1; font-size: clamp(2rem, 5.5vw, 2.25rem); line-height: .85; }
+    .brand h1 a { display: flex; flex: 1; flex-direction: column; justify-content: space-between; gap: .75rem; }
     .status-filter { margin: 1rem 0 1.5rem; padding: 1rem; border: 1px solid #c9e8e640; border-radius: .85rem; }
-    .header-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: .75rem; }
-    .brand { flex: 1 1 auto; min-width: 0; }
-    .profile { margin-left: auto; max-width: 100%; }
+    .header-row { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: space-between; gap: .75rem 1.5rem; }
+    .brand { position: relative; isolation: isolate; display: flex; align-items: center; flex: 1 1 0; align-items: stretch; min-width: 0; max-width: 13.2rem; padding: 1rem; }
+    /* Eagle photo behind the title. Save the image as assets/greater_spotted_eagle.jpg */
+    .brand::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      border-radius: 1.25rem;
+      background: url("assets/greater_spotted_eagle.jpg") center 30% / cover no-repeat;
+      opacity: .55;
+      -webkit-mask-image: linear-gradient(90deg, #000 45%, transparent 100%);
+      mask-image: linear-gradient(90deg, #000 45%, transparent 100%);
+      pointer-events: none;
+    }
+    .profile {
+      display: flex;
+      flex-direction: column;
+      gap: .65rem;
+      width: min(100%, 27rem);
+      margin-left: auto;
+      padding: .75rem;
+      border: 1px solid #05232133;
+      border-radius: 1.1rem;
+      background: #04161a66;
+      box-shadow: 0 8px 24px #00000040, inset 0 1px 0 #ffffff14;
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+    }
     #profile-form { display: flex; align-items: center; gap: .5rem; }
-    #profile-name { width: 10rem; flex: 1; }
-    #profile-form button { padding: .45rem .7rem; font-size: .85rem; }
-    #profile-name, #profile-form button { border-radius: .75rem; color: #fff; background: rgb(28 48 56 / 20%); }
-    #profile-name::placeholder { color: #fff; opacity: 1; }
-    #profile-form button:not(:disabled):hover { background: rgb(48 93 72 / 20%); }
-    #profile-form button:not(:disabled):active { background: rgb(68 116 91 / 20%); }
-    #profile-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .5rem 0; font-size: .8rem; }
-    .profile-details-link { display: inline-flex; align-items: center; min-height: 32px; padding: .3rem .65rem; font-size: .75rem; text-decoration: none; }
+    .profile-name-wrap { position: relative; flex: 1; min-width: 0; }
+    #profile-name { width: 100%; padding: .5rem 2.75rem .5rem .85rem; border-color: #01050533; background: #0b1c2299; color: #fff; }
+    #profile-name::placeholder { color: #9fb3bb; opacity: 1; }
+    #profile-form #profile-guest { padding: .45rem .95rem; border-radius: .75rem; font-size: .85rem; background: #070e1ca0; }
+    #profile-form button:not(:disabled):hover { background: #305d48a6; }
+    #profile-form button:not(:disabled):active { background: #0eff82c0; }
+    #profile-form .profile-submit {
+      position: absolute;
+      top: 50%;
+      right: .3rem;
+      display: grid;
+      width: 2rem;
+      height: 2rem;
+      min-height: 2rem;
+      padding: 0;
+      transform: translateY(-50%);
+      place-items: center;
+      border: 0;
+      border-radius: .5rem;
+      background: transparent;
+      color: #b6e5ee;
+      box-shadow: none;
+    }
+    .profile-meta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: .5rem .75rem;
+      padding-top: .65rem;
+      border-top: 1px solid #c9e8e61f;
+    }
+    #profile-summary { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; color: #cbd0da; font-size: .78rem; line-height: 1.4; }
+    .profile-details-link { display: inline-flex; align-items: center; min-height: 28px; padding: .2rem .6rem; border-radius: 999px; font-size: .72rem; text-decoration: none; }
     .profile-details-link[hidden] { display: none; }
+    .leaderboard-link {
+      display: inline-flex;
+      align-items: center;
+      gap: .4rem;
+      min-height: 32px;
+      margin-left: auto;
+      padding: .25rem .75rem;
+      border: 1px solid #c9e8e640;
+      border-radius: 999px;
+      background: transparent;
+      color: #e5e7eb;
+      font-size: .78rem;
+      font-weight: 600;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background .15s, border-color .15s;
+    }
+    .leaderboard-link svg { color: #e9c46a; flex: none; }
+    .leaderboard-link:hover { background: #305d4859; border-color: #ffffff99; }
+    .leaderboard-link:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
     .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
     .status-filter legend { padding: 0 .4rem; font-weight: 700; }
     .status-filter p { margin: .35rem 0 .75rem; color: #cbd0da; }
@@ -152,17 +227,6 @@
     .difficulty:not(:disabled):hover, .difficulty:not(:disabled):active {
       background: var(--difficulty-background);
     }
-    .leaderboard-link {
-      --gradient-opacity: .1;
-      --difficulty-background: linear-gradient(110deg, rgba(56, 89, 182, .1), rgba(1, 70, 37, .1));
-      display: flex;
-      align-items: center;
-      border-color: #b6b9ff1a;
-      box-shadow: 0 8px 24px #703a9c1a, inset 0 1px 0 #ffffff1a;
-      color: #e5e7eb;
-      text-decoration: none;
-    }
-    .leaderboard-link:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
     .primary:disabled, .difficulty:disabled { opacity: .6; cursor: not-allowed; }
     .difficulty span { display: block; margin-top: .2rem; font-family: "Segoe UI Semilight", "Segoe UI", Inter, sans-serif; font-weight: 400; line-height: 1.4; }
     #home-button:not(.hidden) {
@@ -301,6 +365,8 @@
     @media (max-width: 600px) {
       body { padding: 1.25rem .75rem; }
       header { margin-bottom: 1.5rem; }
+      .profile { width: 100%; }
+      .header-row { align-items: flex-start; }
       .status-options { grid-template-columns: 1fr; }
       .answers { grid-template-columns: 1fr; }
       .connect-columns { gap: .45rem; }
@@ -316,22 +382,34 @@
     <header>
       <div class="header-row">
         <div class="brand">
-          <h1><a href="index.html" aria-label="Bird Words — restart page">Bird Words</a></h1>
+          <h1><a href="index.html" aria-label="Bird Words — restart page"><span>Bird</span><span>Words</span></a></h1>
         </div>
         <div class="profile">
           <form id="profile-form">
             <label class="sr-only" for="profile-name">Profile name</label>
-            <input id="profile-name" type="text" placeholder="Your name" maxlength="40" autocomplete="off" aria-describedby="profile-note" required>
-            <button class="secondary" type="submit">Go</button>
+            <div class="profile-name-wrap">
+              <input id="profile-name" type="text" placeholder="Your name" maxlength="40" autocomplete="off" aria-describedby="profile-note" required>
+              <button class="profile-submit" type="submit" aria-label="Open profile" title="Open profile">
+                <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 12h14M13 6l6 6-6 6"></path>
+                </svg>
+              </button>
+            </div>
             <button class="secondary" id="profile-guest" type="button">Guest</button>
           </form>
+          <div class="profile-meta">
+            <p id="profile-summary">
+              <span id="profile-summary-text">Guest · Seen: 0 · Correct: 0 · Mistakes: 0.</span>
+              <a id="profile-details-link" class="secondary profile-details-link" href="progress-details.html" aria-label="View per-bird details" hidden>Details</a>
+            </p>
+            <a class="leaderboard-link" href="leaderboard.html" aria-label="Global leaderboard" title="Global leaderboard">
+              <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"></path><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"></path></svg>
+              Leaderboard
+            </a>
+          </div>
           <span id="profile-note" class="sr-only">Public profile: anyone using this name can see and change its progress. Avoid personal names.</span>
         </div>
       </div>
-      <p id="profile-summary">
-        <span id="profile-summary-text">Guest · Seen: 0 · Correct: 0 · Mistakes: 0.</span>
-        <a id="profile-details-link" class="secondary profile-details-link" href="progress-details.html" aria-label="View per-bird details" hidden>Details</a>
-      </p>
       <span id="profile-status" class="sr-only" role="status" aria-live="polite"></span>
       <button class="secondary hidden" id="home-button" type="button">
         <svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
@@ -361,7 +439,6 @@
         <button class="difficulty" type="button" data-mode="1">Pick a translation<span>Choose the correct English name from four options.</span></button>
         <button class="difficulty" type="button" data-mode="2">Connect<span>Match each Polish name with its English translation.</span></button>
         <button class="difficulty" type="button" data-mode="3">Type it in<span>Type the translation of each bird name.</span></button>
-        <a class="difficulty leaderboard-link" href="leaderboard.html">Global leaderboard</a>
       </div>
     </section>
     <section id="game" class="hidden" aria-labelledby="mode-title">
