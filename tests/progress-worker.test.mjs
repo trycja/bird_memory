@@ -14,6 +14,7 @@ async function setup() {
   const binding = {
     prepare(sql) {
       return {
+        all() { return { results: db.prepare(sql).all() }; },
         bind(...params) {
           return {
             run() { return db.prepare(sql).run(...params); },
@@ -36,16 +37,19 @@ async function setup() {
     }
   };
   const env = { ALLOWED_ORIGINS: origin, PROGRESS_DB: binding };
-  function call(method, profile, events) {
-    const url = new URL("https://worker.example/progress");
-    if (method === "GET") url.searchParams.set("profile", profile);
+  function call(method, profile, events, path = "/progress") {
+    const url = new URL(`https://worker.example${path}`);
+    if (method === "GET" && path === "/progress") url.searchParams.set("profile", profile);
     return worker.fetch(new Request(url, {
       method,
       headers: { Origin: origin, "Content-Type": "application/json" },
       ...(method === "POST" ? { body: JSON.stringify({ profile, events }) } : {})
     }), env);
   }
-  return { db, call };
+  function callLeaderboard(method = "GET") {
+    return call(method, "", [], "/leaderboard");
+  }
+  return { db, call, callLeaderboard };
 }
 
 function event(id, kind, extra = {}) {
@@ -67,7 +71,57 @@ test("syncs profiles independently and retries events without double-counting", 
     const data = await (await call("GET", "BIRD FAN")).json();
     assert.deepEqual(data.birds, [{ birdId: "Columba livia", seen: 1, correct: 1, mistakes: 1 }]);
     assert.deepEqual(data.settings.value, { mode: 3, statuses: ["breeding"] });
+    assert.deepEqual(data.scores, []);
     assert.equal((await (await call("GET", "other")).json()).birds[0].seen, 1);
+  } finally {
+    db.close();
+  }
+});
+
+test("keeps the best score per mode and breaks ties by fewer mistakes", { skip: !sqlite && "A Node version with built-in SQLite is required" }, async () => {
+  const { db, call } = await setup();
+  try {
+    const scores = [
+      event(1, "score", { score: { mode: 1, score: 4, total: 5, mistakes: 0 } }),
+      event(2, "score", { score: { mode: 1, score: 5, total: 5, mistakes: 2 } }),
+      event(3, "score", { score: { mode: 1, score: 5, total: 5, mistakes: 1 } }),
+      event(4, "score", { score: { mode: 2, score: 3, total: 3, mistakes: 0 } })
+    ];
+    assert.equal((await call("POST", "profile", scores)).status, 200);
+    assert.equal((await call("POST", "profile", [scores[2]])).status, 200);
+    const data = await (await call("GET", "profile")).json();
+    assert.deepEqual(data.scores, [
+      { mode: 1, score: 5, total: 5, mistakes: 1 },
+      { mode: 2, score: 3, total: 3, mistakes: 0 }
+    ]);
+    assert.deepEqual((await (await call("GET", "other")).json()).scores, []);
+  } finally {
+    db.close();
+  }
+});
+
+test("ranks the top three profiles globally using each profile's best score", { skip: !sqlite && "A Node version with built-in SQLite is required" }, async () => {
+  const { db, call, callLeaderboard } = await setup();
+  try {
+    const scores = [
+      event(1, "score", { score: { mode: 1, score: 5, total: 5, mistakes: 2 } }),
+      event(2, "score", { score: { mode: 1, score: 4, total: 5, mistakes: 0 } }),
+      event(3, "score", { score: { mode: 1, score: 5, total: 5, mistakes: 0 } }),
+      event(4, "score", { score: { mode: 1, score: 4, total: 5, mistakes: 0 } }),
+      event(5, "score", { score: { mode: 1, score: 3, total: 5, mistakes: 0 } }),
+      event(6, "score", { score: { mode: 2, score: 3, total: 3, mistakes: 1 } })
+    ];
+    for (const [index, profile] of ["alpha", "beta", "charlie", "delta", "echo", "alpha"].entries()) {
+      assert.equal((await call("POST", profile, [scores[index]])).status, 200);
+    }
+    const data = await (await callLeaderboard()).json();
+    assert.deepEqual(data.scores, [
+      { profile: "charlie", mode: 1, score: 5, total: 5, mistakes: 0 },
+      { profile: "alpha", mode: 1, score: 5, total: 5, mistakes: 2 },
+      { profile: "beta", mode: 1, score: 4, total: 5, mistakes: 0 },
+      { profile: "alpha", mode: 2, score: 3, total: 3, mistakes: 1 }
+    ]);
+    assert.equal((await callLeaderboard("POST")).status, 405);
   } finally {
     db.close();
   }
@@ -80,6 +134,8 @@ test("rejects invalid batches without saving any events", { skip: !sqlite && "A 
     const bad = event(2, "settings", { settings: { mode: 9, statuses: [] } });
     assert.equal((await call("POST", "profile", [good, bad])).status, 400);
     assert.deepEqual((await (await call("GET", "profile")).json()).birds, []);
+    assert.equal((await call("POST", "profile", [event(3, "score", { score: { mode: 0, score: 6, total: 5, mistakes: -1 } })])).status, 400);
+    assert.deepEqual((await (await call("GET", "profile")).json()).scores, []);
     assert.equal((await call("POST", " ", [good])).status, 400);
   } finally {
     db.close();

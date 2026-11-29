@@ -34,6 +34,14 @@ function validEvent(event) {
       && settings.statuses.every(status => categories.has(status))
       && new Set(settings.statuses).size === settings.statuses.length;
   }
+  if (event.kind === "score") {
+    const score = event.score;
+    return score && Number.isInteger(score.mode) && score.mode >= 1 && score.mode <= 3
+      && Number.isInteger(score.score) && score.score >= 0 && score.score <= 5
+      && Number.isInteger(score.total) && score.total >= 1 && score.total <= 5
+      && score.score <= score.total
+      && Number.isSafeInteger(score.mistakes) && score.mistakes >= 0;
+  }
   return ["seen", "correct", "mistake"].includes(event.kind)
     && typeof event.birdId === "string" && event.birdId.length > 0 && event.birdId.length <= 120;
 }
@@ -44,13 +52,23 @@ export default {
     const allowedOrigins = (env.ALLOWED_ORIGINS || "").split(",").map(item => item.trim());
     if (!origin || !allowedOrigins.includes(origin)) return new Response("Origin not allowed", { status: 403 });
     if (request.method === "OPTIONS") return response(null, 200, origin);
-    if (new URL(request.url).pathname !== "/progress") return response({ error: "Not found." }, 404, origin);
+    const url = new URL(request.url);
+    if (!["/progress", "/leaderboard"].includes(url.pathname)) return response({ error: "Not found." }, 404, origin);
+    if (url.pathname === "/leaderboard" && request.method !== "GET") {
+      return response({ error: "Method not allowed." }, 405, origin);
+    }
     if (!["GET", "POST"].includes(request.method)) return response({ error: "Method not allowed." }, 405, origin);
     if (!env.PROGRESS_DB) return response({ error: "Progress database is not configured." }, 503, origin);
 
     try {
       if (request.method === "GET") {
-        const profile = normalizeProfile(new URL(request.url).searchParams.get("profile"));
+        if (url.pathname === "/leaderboard") {
+          const leaders = await env.PROGRESS_DB.prepare(
+            "WITH personal_scores AS (SELECT profile, mode, score, total, mistakes, occurred_at, id, ROW_NUMBER() OVER (PARTITION BY profile, mode ORDER BY score DESC, mistakes ASC, total DESC, occurred_at DESC, id DESC) AS personal_rank FROM progress_scores), ranked_scores AS (SELECT profile, mode, score, total, mistakes, ROW_NUMBER() OVER (PARTITION BY mode ORDER BY score DESC, mistakes ASC, total DESC, profile COLLATE NOCASE ASC) AS leaderboard_rank FROM personal_scores WHERE personal_rank = 1) SELECT profile, mode, score, total, mistakes FROM ranked_scores WHERE leaderboard_rank <= 3 ORDER BY mode, leaderboard_rank"
+          ).all();
+          return response({ scores: leaders.results }, 200, origin);
+        }
+        const profile = normalizeProfile(url.searchParams.get("profile"));
         if (!profile) return response({ error: "Enter a profile name of 1–40 characters." }, 400, origin);
         const stats = await env.PROGRESS_DB.prepare(
           "SELECT bird_id AS birdId, SUM(kind = 'seen') AS seen, SUM(kind = 'correct') AS correct, SUM(kind = 'mistake') AS mistakes FROM progress_events WHERE profile = ? AND bird_id IS NOT NULL GROUP BY bird_id"
@@ -58,9 +76,17 @@ export default {
         const latest = await env.PROGRESS_DB.prepare(
           "SELECT settings, occurred_at AS occurredAt, id FROM progress_events WHERE profile = ? AND kind = 'settings' ORDER BY occurred_at DESC, id DESC LIMIT 1"
         ).bind(profile).first();
+        const scoreRows = await env.PROGRESS_DB.prepare(
+          "SELECT mode, score, total, mistakes FROM progress_scores WHERE profile = ? ORDER BY score DESC, mistakes ASC, occurred_at DESC, id DESC"
+        ).bind(profile).all();
+        const scores = new Map();
+        for (const row of scoreRows.results) {
+          if (!scores.has(row.mode)) scores.set(row.mode, row);
+        }
         return response({
           birds: stats.results,
-          settings: latest ? { value: JSON.parse(latest.settings), occurredAt: latest.occurredAt, id: latest.id } : null
+          settings: latest ? { value: JSON.parse(latest.settings), occurredAt: latest.occurredAt, id: latest.id } : null,
+          scores: [...scores.values()]
         }, 200, origin);
       }
 
@@ -76,10 +102,15 @@ export default {
       if (!profile || !Array.isArray(body.events) || body.events.length < 1 || body.events.length > 100
         || !body.events.every(validEvent)) return response({ error: "Invalid profile or progress events." }, 400, origin);
       const statement = "INSERT OR IGNORE INTO progress_events (id, profile, kind, bird_id, occurred_at, settings) VALUES (?, ?, ?, ?, ?, ?)";
-      await env.PROGRESS_DB.batch(body.events.map(event => env.PROGRESS_DB.prepare(statement).bind(
-        event.id, profile, event.kind, event.kind === "settings" ? null : event.birdId,
-        event.occurredAt, event.kind === "settings" ? JSON.stringify(event.settings) : null
-      )));
+      const scoreStatement = "INSERT OR IGNORE INTO progress_scores (id, profile, mode, score, total, mistakes, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?)";
+      await env.PROGRESS_DB.batch(body.events.map(event => event.kind === "score"
+        ? env.PROGRESS_DB.prepare(scoreStatement).bind(
+          event.id, profile, event.score.mode, event.score.score, event.score.total, event.score.mistakes, event.occurredAt
+        )
+        : env.PROGRESS_DB.prepare(statement).bind(
+          event.id, profile, event.kind, event.kind === "settings" ? null : event.birdId,
+          event.occurredAt, event.kind === "settings" ? JSON.stringify(event.settings) : null
+        )));
       return response({ saved: body.events.length }, 200, origin);
     } catch (error) {
       console.error("Progress service error:", error);

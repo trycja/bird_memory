@@ -1,15 +1,15 @@
-function createSharedProgress({ birds, onSettings }) {
+function createSharedProgress({ onSettings }) {
   const form = document.getElementById("profile-form");
   const nameInput = document.getElementById("profile-name");
   const guestButton = document.getElementById("profile-guest");
   const status = document.getElementById("profile-status");
-  const summary = document.getElementById("profile-summary");
-  const details = document.getElementById("profile-details");
-  const list = document.getElementById("profile-birds");
+  const summary = document.getElementById("profile-summary-text");
+  const detailsLink = document.getElementById("profile-details-link");
   const api = document.querySelector('meta[name="bird-progress-api"]').content.trim();
-  const names = new Map(birds.map(bird => [bird.id, bird]));
   const modeNames = ["Starter show", "Pick a translation", "Connect", "Type it in"];
   let profile = "";
+  const guestStats = { seen: 0, correct: 0, mistakes: 0 };
+  let guestSettings = null;
   let selection = 0;
   let settingsVersion = 0;
   let syncing = null;
@@ -17,6 +17,12 @@ function createSharedProgress({ birds, onSettings }) {
 
   function setStatus(text) {
     status.textContent = text;
+  }
+
+  function renderGuest() {
+    const lastMode = guestSettings ? ` Last difficulty: ${modeNames[guestSettings.mode]}.` : "";
+    summary.textContent = `Guest · Seen: ${guestStats.seen} · Correct: ${guestStats.correct} · Mistakes: ${guestStats.mistakes}.${lastMode}`;
+    detailsLink.hidden = true;
   }
 
   const database = new Promise((resolve, reject) => {
@@ -65,7 +71,9 @@ function createSharedProgress({ birds, onSettings }) {
     const stats = new Map((cached?.birds || []).map(item => [item.birdId, { ...item }]));
     let settings = cached?.settings || null;
     for (const event of pending) {
-      if (event.kind === "settings") {
+      if (event.kind === "score") {
+        continue;
+      } else if (event.kind === "settings") {
         if (!settings || event.occurredAt > settings.occurredAt
           || (event.occurredAt === settings.occurredAt && event.id > settings.id)) {
           settings = { value: event.settings, occurredAt: event.occurredAt, id: event.id };
@@ -83,9 +91,7 @@ function createSharedProgress({ birds, onSettings }) {
 
   async function render(selected) {
     if (!selected) {
-      summary.textContent = "";
-      list.replaceChildren();
-      details.hidden = true;
+      renderGuest();
       return null;
     }
     const data = await snapshot(selected);
@@ -98,15 +104,8 @@ function createSharedProgress({ birds, onSettings }) {
     }, { seen: 0, correct: 0, mistakes: 0 });
     const lastMode = data.settings ? ` Last difficulty: ${modeNames[data.settings.value.mode]}.` : "";
     summary.textContent = `Profile: ${selected} · Seen: ${total.seen} · Correct: ${total.correct} · Mistakes: ${total.mistakes}.${lastMode}`;
-    const rows = data.birds.sort((a, b) => (names.get(a.birdId)?.pl || a.birdId).localeCompare(names.get(b.birdId)?.pl || b.birdId, "pl"));
-    list.replaceChildren();
-    for (const row of rows) {
-      const bird = names.get(row.birdId);
-      const item = document.createElement("li");
-      item.textContent = `${bird ? `${bird.pl} / ${bird.en}` : row.birdId}: seen ${row.seen}, correct ${row.correct}, mistakes ${row.mistakes}`;
-      list.append(item);
-    }
-    details.hidden = rows.length === 0;
+    detailsLink.href = `progress-details.html?profile=${encodeURIComponent(selected)}`;
+    detailsLink.hidden = false;
     return data;
   }
 
@@ -187,7 +186,7 @@ function createSharedProgress({ birds, onSettings }) {
         profile: selected,
         kind,
         occurredAt: new Date().toISOString(),
-        ...(kind === "settings" ? { settings: value } : { birdId: value })
+        ...(kind === "settings" ? { settings: value } : kind === "score" ? { score: value } : { birdId: value })
       };
       await transaction("events", "readwrite", store => store.add(event));
       if (profile === selected) await render(selected);
@@ -232,6 +231,10 @@ function createSharedProgress({ birds, onSettings }) {
     selection++;
     profile = "";
     nameInput.value = "";
+    guestStats.seen = 0;
+    guestStats.correct = 0;
+    guestStats.mistakes = 0;
+    guestSettings = null;
     await render("");
     try {
       await transaction("data", "readwrite", store => store.delete("selected"));
@@ -251,6 +254,7 @@ function createSharedProgress({ birds, onSettings }) {
       if (selection !== initialSelection) return;
       if (selected) await openProfile(selected);
       else {
+        await render("");
         setStatus("Playing as guest. Open a profile to save progress.");
         await sync();
       }
@@ -261,10 +265,26 @@ function createSharedProgress({ birds, onSettings }) {
   })();
 
   return {
-    record(kind, birdId) { void queue(kind, birdId); },
+    record(kind, birdId) {
+      if (profile) {
+        void queue(kind, birdId);
+      } else if (kind === "seen" || kind === "correct" || kind === "mistake") {
+        const counter = kind === "mistake" ? "mistakes" : kind;
+        guestStats[counter]++;
+        renderGuest();
+      }
+    },
+    recordScore(mode, score, total, mistakes) {
+      void queue("score", { mode, score, total, mistakes });
+    },
     saveSettings(settings) {
-      if (profile) settingsVersion++;
-      void queue("settings", settings);
+      if (profile) {
+        settingsVersion++;
+        void queue("settings", settings);
+      } else {
+        guestSettings = settings;
+        renderGuest();
+      }
     }
   };
 }

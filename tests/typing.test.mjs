@@ -71,7 +71,8 @@ function setupTypingGame(coarsePointer = false, bird = { en: "Great Tit", pl: "B
   const renderEnd = html.indexOf("    function showNextButton()", end);
   assert.ok(renderEnd !== -1, "Typing render function must exist in the game page");
   vm.runInContext(
-    `let round = [${JSON.stringify(bird)}], index = 0, answered = false, correctCount = 0, mistakes = new Set();\n`
+    `let round = [${JSON.stringify(bird)}], index = 0, answered = false, correctCount = 0;
+     let roundCorrectCount = 0, roundMistakeCount = 0, mistakes = new Set();\n`
       + html.slice(start, renderEnd),
     game
   );

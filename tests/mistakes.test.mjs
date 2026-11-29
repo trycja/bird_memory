@@ -47,6 +47,7 @@ function makeButton(text, className, handler) {
 function setupRounds() {
   const pronunciation = element();
   const recorded = [];
+  const recordedScores = [];
   const game = vm.createContext({
     modes: ["starter", "choice"],
     modeTitle: element(),
@@ -59,6 +60,7 @@ function setupRounds() {
     continuousActions: element(),
     progress: element(),
     message: element(),
+    sharedProgress: { recordScore(...score) { recordedScores.push(score); } },
     shuffle: items => [...items],
     makeButton,
     saveProgressSettings() {},
@@ -72,7 +74,7 @@ function setupRounds() {
     `let birds = [{ en: "A" }, { en: "B" }, { en: "C" }, { en: "D" }, { en: "E" }];
      let activeBirds = birds;
      function filteredBirds() { return birds; }
-     let round = [], mode = 0, index = 0, correctCount = 0, answered = false;
+     let round = [], mode = 0, index = 0, correctCount = 0, roundCorrectCount = 0, roundMistakeCount = 0, answered = false;
      let selectedSource = null, matched = new Set(), mistakes = new Set();
      let continuous = false, practicing = false, completedBirds = 0, pausedGame = null;
      let birdSoundContainer = null, birdSoundAudio = null;\n`
@@ -81,6 +83,7 @@ function setupRounds() {
   );
   vm.runInContext(extract("nextQuestion", "function showHome("), game);
   game.recorded = recorded;
+  game.recordedScores = recordedScores;
   return game;
 }
 
@@ -124,6 +127,14 @@ test("retries only missed birds and clears mistakes for each new round", () => {
   game.finishRound();
   assert.equal(game.controls.children.length, 1);
   assert.equal(game.controls.children[0].textContent, "Keep playing");
+});
+
+test("records completed game scores with correct answers and mistakes", () => {
+  const game = setupRounds();
+  game.startMode(1);
+  vm.runInContext("roundCorrectCount = 4; roundMistakeCount = 2;", game);
+  game.finishRound();
+  assert.deepEqual(game.recordedScores, [[1, 4, 5, 2]]);
 });
 
 test("clears pronunciation when showing the round completion menu", () => {
@@ -246,7 +257,8 @@ test("records an incorrect multiple-choice answer", () => {
   });
   vm.runInContext(
     `let birds = [{ en: "A", pl: "A" }, { en: "B", pl: "B" }, { en: "C", pl: "C" }, { en: "D", pl: "D" }];
-     let round = [birds[0]], index = 0, answered = false, correctCount = 0, mistakes = new Set();\n`
+     let round = [birds[0]], index = 0, answered = false, correctCount = 0;
+     let roundCorrectCount = 0, roundMistakeCount = 0, mistakes = new Set();\n`
       + `function choiceOptions(bird) { return [bird, ...birds.filter(item => item !== bird)]; }\n`
       + extract("renderChoice", "function renderConnect("),
     game
@@ -263,6 +275,8 @@ test("records an incorrect multiple-choice answer", () => {
   game.renderChoice();
   game.activity.children[5].children[0].click();
   assert.equal(game.message.classList.contains("correct"), true);
+  assert.equal(vm.runInContext("roundCorrectCount", game), 1);
+  assert.equal(vm.runInContext("roundMistakeCount", game), 1);
   assert.deepEqual(recorded, [["mistake", "A"], ["correct", "A"]]);
 });
 
@@ -280,7 +294,8 @@ test("records the selected Polish bird once when a Connect match is wrong", () =
     inContinuousPlay: () => false
   });
   vm.runInContext(
-    `let round = [{ pl: "A", en: "A" }, { pl: "B", en: "B" }];
+    `let roundMistakeCount = 0, roundCorrectCount = 0;
+     let round = [{ pl: "A", en: "A" }, { pl: "B", en: "B" }];
      let matched = new Set(), mistakes = new Set(), selectedSource = null, correctCount = 0;\n`
       + extract("connectPair", "function typingResult("),
     game
@@ -294,6 +309,8 @@ test("records the selected Polish bird once when a Connect match is wrong", () =
   assert.deepEqual(pronounced, ["A"]);
   vm.runInContext("connectPair(round[0], round[0]); connectPair(round[1], round[1]);", game);
   assert.deepEqual(pronounced, ["A", "B"]);
+  assert.equal(vm.runInContext("roundCorrectCount", game), 2);
+  assert.equal(vm.runInContext("roundMistakeCount", game), 2);
   assert.deepEqual(recorded, [["mistake", "A"], ["mistake", "A"], ["correct", "A"], ["correct", "B"]]);
 });
 
@@ -310,10 +327,12 @@ test("completing a continuous Connect group offers the next group", () => {
     updateContinuousActions() {},
     inContinuousPlay: () => true,
     nextConnectGroup() { nextGroup = true; },
+    recordRoundScore() {},
     finishRound() { assert.fail("continuous play must not end"); }
   });
   vm.runInContext(
-    `let round = [{ pl: "A", en: "A" }, { pl: "B", en: "B" }];
+    `let roundMistakeCount = 0, roundCorrectCount = 0;
+     let round = [{ pl: "A", en: "A" }, { pl: "B", en: "B" }];
      let matched = new Set(), mistakes = new Set(), selectedSource = null, correctCount = 0;\n`
       + extract("connectPair", "function nextConnectGroup("),
     game
