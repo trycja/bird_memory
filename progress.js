@@ -6,7 +6,6 @@ function createSharedProgress({ onSettings }) {
   const summary = document.getElementById("profile-summary-text");
   const detailsLink = document.getElementById("profile-details-link");
   const api = document.querySelector('meta[name="bird-progress-api"]').content.trim();
-  const modeNames = ["Starter show", "Pick a translation", "Connect", "Type it in"];
   let profile = "";
   const guestStats = { seen: 0, correct: 0, mistakes: 0 };
   let guestSettings = null;
@@ -20,8 +19,7 @@ function createSharedProgress({ onSettings }) {
   }
 
   function renderGuest() {
-    const lastMode = guestSettings ? ` Last difficulty: ${modeNames[guestSettings.mode]}.` : "";
-    summary.textContent = `Guest · Seen: ${guestStats.seen} · Correct: ${guestStats.correct} · Mistakes: ${guestStats.mistakes}.${lastMode}`;
+    summary.textContent = `Guest · Seen: ${guestStats.seen} · Correct: ${guestStats.correct} · Mistakes: ${guestStats.mistakes}.`;
     detailsLink.hidden = true;
   }
 
@@ -102,8 +100,7 @@ function createSharedProgress({ onSettings }) {
       sum.mistakes += row.mistakes;
       return sum;
     }, { seen: 0, correct: 0, mistakes: 0 });
-    const lastMode = data.settings ? ` Last difficulty: ${modeNames[data.settings.value.mode]}.` : "";
-    summary.textContent = `Profile: ${selected} · Seen: ${total.seen} · Correct: ${total.correct} · Mistakes: ${total.mistakes}.${lastMode}`;
+    summary.textContent = `Profile: ${selected} · Seen: ${total.seen} · Correct: ${total.correct} · Mistakes: ${total.mistakes}.`;
     detailsLink.href = `progress-details.html?profile=${encodeURIComponent(selected)}`;
     detailsLink.hidden = false;
     return data;
