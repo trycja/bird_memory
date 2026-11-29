@@ -4,6 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="bird-progress-api" content="https://bird-words-progress.protoooli.workers.dev/progress">
+  <meta name="description" content="Bird Words: learn the Polish and English names of birds with a memory game.">
+  <meta name="theme-color" content="#061116">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A6%85%3C/text%3E%3C/svg%3E">
   <title>Bird Words — Memory Game</title>
   <style>
     @font-face {
@@ -85,11 +88,11 @@
     h1 a { color: inherit; text-decoration: none; }
     h1 a:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
     /* "Bird" pinned to the top, "Words" to the bottom of the brand box; the box padding gives equal spacing on left, top and bottom. */
-    .brand h1 { display: flex; flex: 1; font-size: clamp(4rem, 5.5vw, 2.25rem);color: #9d9f9e; line-height: .85; font-family: "Segoe UI Semibold", "Segoe UI", Inter, sans-serif; font-weight: 600; text-transform: uppercase; }
+    .brand h1 { display: flex; flex: 1; font-size: clamp(2.75rem, 11vw, 4rem); color: #9d9f9e; line-height: .85; font-family: "Segoe UI Semibold", "Segoe UI", Inter, sans-serif; font-weight: 600; text-transform: uppercase; }
     .brand h1 a { display: flex; flex: 1; flex-direction: column; justify-content: space-between; gap: .75rem; }
     .status-filter { margin: 1rem 0 1.5rem; padding: 1rem; border: 1px solid #c9e8e640; border-radius: .85rem; }
     .header-row { display: flex; flex-wrap: wrap; align-items: stretch; justify-content: space-between; gap: .75rem 1.5rem; }
-    .brand { position: relative; isolation: isolate; display: flex; align-items: center; flex: 1 1 0; align-items: stretch; min-width: 0; max-width: 20rem; padding: 1rem; }
+    .brand { position: relative; isolation: isolate; display: flex; flex: 1 1 0; align-items: stretch; min-width: 0; max-width: 20rem; padding: 1rem; }
     /* Eagle photo behind the title. Save the image as assets/greater_spotted_eagle.jpg */
     .brand::before {
       content: "";
@@ -363,6 +366,12 @@
     #message.almost { color: #ffe3a1; }
     #message.wrong { color: #ffc1ba; }
     .hidden { display: none; }
+    @media (pointer: coarse) {
+      .leaderboard-link, .profile-details-link { min-height: 44px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+    }
     @media (min-width: 601px) {
       #game { padding-bottom: clamp(1rem, 3vw, 1.75rem); }
       #fixed-controls { position: static; }
@@ -387,7 +396,7 @@
     <header>
       <div class="header-row">
         <div class="brand">
-          <h1><a href="index.html" aria-label="Bird Words — restart page"><span>Bird</span><span>Words</span></a></h1>
+          <h1><a href="index.html" aria-label="Bird Words — restart page"><span>Bird</span> <span>Words</span></a></h1>
         </div>
         <div class="profile">
           <form id="profile-form">
