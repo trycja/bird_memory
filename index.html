@@ -110,7 +110,7 @@
       display: flex;
       flex-direction: column;
       gap: .65rem;
-      width: min(100%, 20rem);
+      width: min(100%, 22rem);
       margin-left: auto;
       padding: .75rem;
       border: 1px solid #05232133;
@@ -246,13 +246,14 @@
     }
     #home-button:not(:disabled):hover { background: #305d48ed; border-color: #ffffff; }
     #home-button:not(:disabled):active { background: #44745bef; border-color: #ffffff; }
-    #game { padding-bottom: calc(13rem + env(safe-area-inset-bottom)); }
+    #game { padding-bottom: clamp(1rem, 3vw, 1.75rem); }
+    /* Sits in the page flow under the question, and sticks to the bottom of the screen
+       while the question is taller than the viewport (no reserved blank space needed). */
     #fixed-controls {
-      position: fixed;
-      left: max(.75rem, env(safe-area-inset-left));
-      right: max(.75rem, env(safe-area-inset-right));
+      position: sticky;
       bottom: calc(.75rem + env(safe-area-inset-bottom));
       z-index: 1;
+      margin-top: .75rem;
       display: flex;
       flex-direction: column;
       align-items: flex-end;
@@ -309,9 +310,9 @@
     .prompt[lang="en"] { color: #b6e5ee; }
     .reserved-answer { visibility: hidden; }
     .bird-photo { margin: 1rem auto; max-width: 500px; text-align: center; }
-    .bird-photo img { display: block; max-width: 100%; max-height: 350px; margin: auto; border: 1px solid #c9e8e640; border-radius: 1rem; box-shadow: 0 12px 30px #00000055; }
+    .bird-photo img { display: block; max-width: 100%; max-height: min(350px, 40vh); margin: auto; border: 1px solid #c9e8e640; border-radius: 1rem; box-shadow: 0 12px 30px #00000055; }
     .bird-photo figcaption { margin-top: .75rem; color: #cbd0da; font-size: 8px; overflow-wrap: anywhere; }
-    .photo-status { text-align: center; color: #cbd0da; }
+    .photo-status { margin: .5rem 0 1rem; text-align: center; color: #cbd0da; }
     .bird-sound { margin: 1rem auto; text-align: center; color: #cbd0da; }
     .bird-sound audio { display: block; max-width: 100%; margin: .5rem auto; }
     .bird-sound p { margin: .5rem 0; overflow-wrap: anywhere; }
@@ -373,7 +374,6 @@
       * { transition: none !important; }
     }
     @media (min-width: 601px) {
-      #game { padding-bottom: clamp(1rem, 3vw, 1.75rem); }
       #fixed-controls { position: static; }
     }
     @media (max-width: 600px) {
@@ -381,13 +381,27 @@
       header { margin-bottom: 1.5rem; }
       .profile { width: 100%; }
       .header-row { align-items: flex-start; }
-      .status-options { grid-template-columns: 1fr; }
+      .status-filter { padding: .85rem; }
+      .status-options { display: flex; flex-wrap: wrap; gap: .5rem; }
+      .status-option {
+        min-height: 40px;
+        padding: .3rem .85rem .3rem .65rem;
+        gap: .5rem;
+        border: 1px solid #c9e8e640;
+        border-radius: 999px;
+        background: #ffffff0a;
+      }
+      .status-option:has(input:checked) { border-color: #9cebc2aa; background: #1e4937db; }
+      /* While a game is running, shrink the header to a slim title bar so the question fits on screen */
+      body:has(#game:not(.hidden)) .profile { display: none; }
+      body:has(#game:not(.hidden)) .brand { flex: 1 1 100%; max-width: none; padding: .6rem 1rem; }
+      body:has(#game:not(.hidden)) .brand h1 { font-size: 1.75rem; line-height: 1; }
+      body:has(#game:not(.hidden)) .brand h1 a { flex-direction: row; justify-content: flex-start; gap: .5rem; }
       .answers { grid-template-columns: 1fr; }
       .connect-columns { gap: .45rem; }
       .connect-item { padding: .65rem .45rem; }
       .typing-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .typing-form input { grid-column: 1 / -1; }
-      #game:not(.hidden) + footer { padding-bottom: calc(10rem + env(safe-area-inset-bottom)); }
     }
   </style>
 </head>
