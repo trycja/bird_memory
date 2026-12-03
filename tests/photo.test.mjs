@@ -37,6 +37,7 @@ function element(tagName) {
 function setup(responses) {
   const requests = [];
   const context = {
+    sourceLanguage: "pl",
     URL,
     URLSearchParams,
     document: {
@@ -84,7 +85,7 @@ test("looks up the scientific name and displays the photo with attribution", asy
   assert.equal(requests[0].searchParams.get("titles"), "Passer domesticus");
   assert.equal(requests[1].searchParams.get("titles"), "File:Example.jpg");
   const figure = container.children[0];
-  assert.equal(figure.children[0].alt, "Zdjęcie: Wróbel");
+  assert.equal(figure.children[0].alt, "Photo: Wróbel");
   assert.equal(figure.children[0].lang, "pl");
   const caption = figure.children[1].children;
   assert.equal(caption[0].textContent, "Wikimedia Commons");
@@ -102,6 +103,7 @@ test("starts the photo lookup before the English translation is revealed", () =>
   const requests = [];
   const guides = [];
   const context = vm.createContext({
+    sourceLanguage: "pl", targetLanguage: "en", languageNames: { pl: "Polish", en: "English" },
     bird,
     activity,
     controls,
@@ -163,6 +165,7 @@ test("shows the current bird's photo between the Polish name and translation cho
   const activity = element("div");
   const requests = [];
   const game = vm.createContext({
+    sourceLanguage: "pl", targetLanguage: "en",
     bird,
     activity,
     document: { createElement: element },

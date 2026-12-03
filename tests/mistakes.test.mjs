@@ -49,6 +49,7 @@ function setupRounds() {
   const recorded = [];
   const recordedScores = [];
   const game = vm.createContext({
+    sourceLanguage: "pl", targetLanguage: "en",
     modes: ["starter", "choice"],
     modeTitle: element(),
     home: element(),
@@ -240,6 +241,7 @@ test("records an incorrect multiple-choice answer", () => {
   const pronounced = [];
   const recorded = [];
   const game = vm.createContext({
+    sourceLanguage: "pl", targetLanguage: "en",
     activity: element(),
     controls: element(),
     message: element(),
@@ -284,6 +286,7 @@ test("records the selected Polish bird once when a Connect match is wrong", () =
   const pronounced = [];
   const recorded = [];
   const game = vm.createContext({
+    sourceLanguage: "pl", targetLanguage: "en",
     activity: element(),
     message: element(),
     updateProgress() {},
@@ -317,6 +320,7 @@ test("records the selected Polish bird once when a Connect match is wrong", () =
 test("completing a continuous Connect group offers the next group", () => {
   let nextGroup = false;
   const game = vm.createContext({
+    sourceLanguage: "pl", targetLanguage: "en",
     activity: element(),
     controls: element(),
     message: element(),

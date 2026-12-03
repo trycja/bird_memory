@@ -9,7 +9,7 @@ const end = html.indexOf("    function renderChoice(", start);
 assert.ok(start !== -1 && end !== -1);
 
 function createGame(birds, activeBirds = birds) {
-  const game = vm.createContext({ birds, activeBirds, shuffle: items => [...items] });
+  const game = vm.createContext({ birds, activeBirds, sourceLanguage: "pl", targetLanguage: "en", shuffle: items => [...items] });
   vm.runInContext(html.slice(start, end), game);
   return game;
 }

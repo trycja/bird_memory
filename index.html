@@ -4,10 +4,11 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="bird-progress-api" content="https://bird-words-progress.protoooli.workers.dev/progress">
-  <meta name="description" content="Bird Words: learn the Polish and English names of birds with a memory game.">
+  <meta name="description" content="Bird Words: learn Polish, English and Danish bird names with a memory game.">
   <meta name="theme-color" content="#061116">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%A6%85%3C/text%3E%3C/svg%3E">
   <title>Bird Words — Memory Game</title>
+  <link rel="stylesheet" href="languages.css">
   <style>
     @font-face {
       font-family: Inter;
@@ -120,8 +121,9 @@
       -webkit-backdrop-filter: blur(14px);
       backdrop-filter: blur(14px);
     }
-    #profile-form { display: flex; align-items: center; gap: .5rem; }
-    .profile-name-wrap { position: relative; flex: 1; min-width: 0; }
+    #profile-form { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+    .profile-name-wrap { position: relative; flex: 1 1 0; min-width: 0; }
+    #language-pair { flex: 0 0 6rem; min-width: 0; width: 4rem; }
     #profile-name { width: 100%; padding: .5rem 2.75rem .5rem .85rem; border-color: #01050533; background: #0b1c2299; color: #fff; }
     #profile-name::placeholder { color: #9fb3bb; opacity: 1; }
     #profile-form #profile-guest { padding: .45rem .95rem; border-radius: .75rem; font-size: .85rem; background: #070e1ca0; }
@@ -424,6 +426,13 @@
               </button>
             </div>
             <button class="secondary" id="profile-guest" type="button">Guest</button>
+            <label class="sr-only" for="language-pair">Learning languages</label>
+            <select id="language-pair" class="language-select" title="Polish – English">
+              <button type="button"><selectedcontent></selectedcontent></button>
+              <option value="pl-en" aria-label="Polish – English"><span class="flag-fallback">🇵🇱–🇬🇧</span><span class="flag-images" aria-hidden="true"><img src="assets/flag-pl.svg" alt=""><img src="assets/flag-en.svg" alt=""></span></option>
+              <option value="da-en" aria-label="Danish – English"><span class="flag-fallback">🇩🇰–🇬🇧</span><span class="flag-images" aria-hidden="true"><img src="assets/flag-da.svg" alt=""><img src="assets/flag-en.svg" alt=""></span></option>
+              <option value="pl-da" aria-label="Polish – Danish"><span class="flag-fallback">🇵🇱–🇩🇰</span><span class="flag-images" aria-hidden="true"><img src="assets/flag-pl.svg" alt=""><img src="assets/flag-da.svg" alt=""></span></option>
+            </select>
           </form>
           <div class="profile-meta">
             <p id="profile-summary">
@@ -434,7 +443,7 @@
                 <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13"></path><path d="M3 6h.01M3 12h.01M3 18h.01"></path></svg>
                 Details
               </a>
-              <a class="leaderboard-link" href="leaderboard.html" aria-label="Global leaderboard" title="Global leaderboard">
+              <a id="profile-leaderboard-link" class="leaderboard-link" href="leaderboard.html?pair=pl-en" aria-label="Global leaderboard" title="Global leaderboard">
                 <svg aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z"></path><path d="M17 5h3v2a3 3 0 0 1-3 3M7 5H4v2a3 3 0 0 0 3 3"></path></svg>
                 Leaderboard
               </a>
@@ -488,10 +497,11 @@
       </div>
     </section>
     <footer>
-      <p class="attribution">Bird list adapted from <a href="https://pl.wikipedia.org/w/index.php?title=Ptaki_Polski&amp;oldid=80130065" target="_blank" rel="noopener noreferrer">Polish Wikipedia</a> and <a href="https://en.wikipedia.org/w/index.php?title=List_of_birds_of_Poland&amp;oldid=1377457040" target="_blank" rel="noopener noreferrer">English Wikipedia</a>, by their contributors · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>.</p>
+      <p class="attribution">Bird list adapted from <a href="https://pl.wikipedia.org/w/index.php?title=Ptaki_Polski&amp;oldid=80130065" target="_blank" rel="noopener noreferrer">Polish Wikipedia</a> and <a href="https://en.wikipedia.org/w/index.php?title=List_of_birds_of_Poland&amp;oldid=1377457040" target="_blank" rel="noopener noreferrer">English Wikipedia</a>, by their contributors · <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>. Danish names: <a href="https://www.worldbirdnames.org/new/ioc-lists/master-list-2/" target="_blank" rel="noopener noreferrer">IOC World Bird List v15.2</a>, Gill, Donsker &amp; Rasmussen (Eds) · <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener noreferrer">CC BY 3.0</a>.</p>
     </footer>
   </main>
   <script src="birds.js"></script>
+  <script src="languages.js"></script>
   <script src="progress.js"></script>
   <script>
     const modes = [
@@ -514,6 +524,9 @@
     const statusFilterMessage = document.getElementById("status-filter-message");
     const clearStatusFilter = document.getElementById("clear-status-filter");
     const difficultyButtons = [...document.querySelectorAll(".difficulty")];
+    const pairInput = document.getElementById("language-pair");
+    let sourceLanguage = "pl";
+    let targetLanguage = "en";
     let activeBirds = birds;
     let round = [];
     let mode = 0;
@@ -556,9 +569,12 @@
     }
 
     function showPronunciation(bird) {
+      const language = targetLanguage;
+      const name = bird[language];
+      const languageName = language === "en" ? "British English" : languageNames[language];
       const guide = document.createElement("p");
-      guide.lang = "en";
-      guide.textContent = `${bird.en} · approximate IPA: /${bird.pronunciation}/`;
+      guide.lang = language;
+      guide.textContent = language === "en" ? `${name} · approximate IPA: /${bird.pronunciation}/` : name;
       const status = document.createElement("p");
       status.className = "pronunciation-status";
       status.setAttribute("role", "status");
@@ -570,14 +586,14 @@
         }
         try {
           const voice = window.speechSynthesis.getVoices().find(item =>
-            /^en[-_]gb(?:[-_]|$)/i.test(item.lang)
+            language === "en" ? /^en[-_]gb(?:[-_]|$)/i.test(item.lang) : /^da(?:[-_]|$)/i.test(item.lang)
           );
           if (!voice) {
-            status.textContent = "No British English voice is available on this device.";
+            status.textContent = `No ${languageName} voice is available on this device.`;
             return;
           }
-          const utterance = new window.SpeechSynthesisUtterance(bird.en);
-          utterance.lang = "en-GB";
+          const utterance = new window.SpeechSynthesisUtterance(name);
+          utterance.lang = language === "en" ? "en-GB" : "da-DK";
           utterance.voice = voice;
           utterance.onerror = event => {
             if (event.error !== "interrupted" && event.error !== "canceled") {
@@ -590,7 +606,7 @@
           status.textContent = `Could not play pronunciation: ${error.message}`;
         }
       });
-      listen.setAttribute("aria-label", `Listen to the English pronunciation of ${bird.en}`);
+      listen.setAttribute("aria-label", `Listen to the ${languageNames[language]} pronunciation of ${name}`);
       listen.setAttribute("title", "Listen to pronunciation");
       const icon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       icon.setAttribute("viewBox", "0 0 24 24");
@@ -836,7 +852,7 @@
           const audio = document.createElement("audio");
           audio.controls = true;
           audio.preload = "none";
-          audio.setAttribute("aria-label", `Bird sound: ${bird.pl}`);
+          audio.setAttribute("aria-label", `Bird sound: ${bird[sourceLanguage]}`);
           const mp3 = (info.derivatives || []).find(item => item.type === "audio/mpeg");
           if (mp3) {
             const mp3Url = new URL(mp3.src);
@@ -878,7 +894,7 @@
           load.disabled = false;
         }
       });
-      load.setAttribute("aria-label", `Load bird sound for ${bird.pl}`);
+      load.setAttribute("aria-label", `Load bird sound for ${bird[sourceLanguage]}`);
       container.append(load, status);
       return container;
     }
@@ -934,8 +950,8 @@
         const figure = document.createElement("figure");
         figure.className = "bird-photo";
         const image = document.createElement("img");
-        image.alt = `Zdjęcie: ${bird.pl}`;
-        image.lang = "pl";
+        image.alt = `Photo: ${bird[sourceLanguage]}`;
+        image.lang = sourceLanguage;
         image.addEventListener("error", () => {
           if (container.isConnected) container.textContent = "Photo unavailable: the image could not be loaded.";
         });
@@ -973,13 +989,13 @@
       const bird = round[index];
       const prompt = document.createElement("p");
       prompt.className = "prompt";
-      prompt.lang = "pl";
-      prompt.textContent = bird.pl;
+      prompt.lang = sourceLanguage;
+      prompt.textContent = bird[sourceLanguage];
       const photo = createBirdPhoto(bird);
       const answer = document.createElement("p");
       answer.className = "prompt reserved-answer";
-      answer.lang = "en";
-      answer.textContent = bird.en;
+      answer.lang = targetLanguage;
+      answer.textContent = bird[targetLanguage];
       answer.setAttribute("aria-hidden", "true");
       activity.append(prompt, answer, photo, createBirdSound(bird));
       const pronunciationGuide = showPronunciation(bird);
@@ -989,7 +1005,7 @@
         button.classList.add("starter-nav");
         controls.replaceChildren(button);
       }
-      setStarterControls(makeButton("Show English", "primary", () => {
+      setStarterControls(makeButton(`Show ${languageNames[targetLanguage]}`, "primary", () => {
         if (answered) return;
         answered = true;
         answer.classList.remove("reserved-answer");
@@ -1009,11 +1025,13 @@
         ...shuffle(birds.filter(item => item.family === bird.family)),
         ...shuffle(birds)
       ];
-      const seen = new Set([bird.pl]);
+      const seen = new Set([bird[targetLanguage]]);
+      const sourceNames = new Set([bird[sourceLanguage]]);
       const alternatives = [];
       for (const candidate of candidates) {
-        if (!candidate.pl || seen.has(candidate.pl)) continue;
-        seen.add(candidate.pl);
+        if (!candidate[targetLanguage] || seen.has(candidate[targetLanguage]) || sourceNames.has(candidate[sourceLanguage])) continue;
+        seen.add(candidate[targetLanguage]);
+        sourceNames.add(candidate[sourceLanguage]);
         alternatives.push(candidate);
         if (alternatives.length === 3) break;
       }
@@ -1024,8 +1042,8 @@
       const bird = round[index];
       const prompt = document.createElement("p");
       prompt.className = "prompt";
-      prompt.lang = "pl";
-      prompt.textContent = bird.pl;
+      prompt.lang = sourceLanguage;
+      prompt.textContent = bird[sourceLanguage];
       activity.append(prompt, createBirdPhoto(bird));
       const pronunciationGuide = showPronunciation(bird);
       pronunciationGuide.classList.add("reserved-answer");
@@ -1040,7 +1058,7 @@
       answers.className = "answers";
       const optionTitles = new Map();
       for (const option of options) {
-        const button = makeButton(option.en, "answer", () => {
+        const button = makeButton(option[targetLanguage], "answer", () => {
           if (answered) return;
           answered = true;
           const isCorrect = option === bird;
@@ -1058,14 +1076,14 @@
           for (const choice of answers.children) choice.disabled = true;
           for (const choice of answers.children) {
             const choiceOption = optionTitles.get(choice);
-            if (choiceOption) choice.setAttribute("title", choiceOption.pl);
+            if (choiceOption) choice.setAttribute("title", choiceOption[sourceLanguage]);
           }
-          message.textContent = isCorrect ? "Correct!" : `Not quite. The answer is ${bird.en}.`;
+          message.textContent = isCorrect ? "Correct!" : `Not quite. The answer is ${bird[targetLanguage]}.`;
           pronunciationGuide.classList.remove("reserved-answer");
           pronunciationGuide.removeAttribute("aria-hidden");
           showNextButton();
         });
-        button.lang = "en";
+        button.lang = targetLanguage;
         optionTitles.set(button, option);
         answers.append(button);
       }
@@ -1074,24 +1092,24 @@
 
     function renderConnect() {
       const instructions = document.createElement("p");
-      instructions.textContent = "Drag a Polish name to its English translation, or select a name and then its translation.";
+      instructions.textContent = `Drag a ${languageNames[sourceLanguage]} name to its ${languageNames[targetLanguage]} translation, or select a name and then its translation.`;
       const columns = document.createElement("div");
       columns.className = "connect-columns";
       const polishList = document.createElement("div");
       polishList.className = "connect-list";
-      polishList.setAttribute("aria-label", "Polish bird names");
+      polishList.setAttribute("aria-label", `${languageNames[sourceLanguage]} bird names`);
       const englishList = document.createElement("div");
       englishList.className = "connect-list";
-      englishList.setAttribute("aria-label", "English bird names");
+      englishList.setAttribute("aria-label", `${languageNames[targetLanguage]} bird names`);
 
       for (const bird of shuffle(round)) {
-        const source = makeButton(bird.pl, "connect-item", () => {
+        const source = makeButton(bird[sourceLanguage], "connect-item", () => {
           if (matched.has(bird)) return;
           selectedSource = bird;
           for (const item of polishList.children) item.setAttribute("aria-pressed", String(item === source));
-          message.textContent = `Selected ${bird.pl}. Choose its English translation.`;
+          message.textContent = `Selected ${bird[sourceLanguage]}. Choose its ${languageNames[targetLanguage]} translation.`;
         });
-        source.lang = "pl";
+        source.lang = sourceLanguage;
         source.draggable = true;
         source.setAttribute("aria-pressed", "false");
         source.addEventListener("dragstart", event => {
@@ -1101,10 +1119,10 @@
         });
         polishList.append(source);
 
-        const target = makeButton(bird.en, "connect-item", () => {
+        const target = makeButton(bird[targetLanguage], "connect-item", () => {
           if (selectedSource) connectPair(selectedSource, bird);
         });
-        target.lang = "en";
+        target.lang = targetLanguage;
         target.addEventListener("dragover", event => {
           if (!matched.has(bird)) event.preventDefault();
         });
@@ -1130,7 +1148,7 @@
         roundMistakeCount++;
         updateContinuousActions();
         selectedSource = null;
-        const selectedButton = activity.querySelector('.connect-item[lang="pl"][aria-pressed="true"]');
+        const selectedButton = activity.querySelector(`.connect-item[lang="${sourceLanguage}"][aria-pressed="true"]`);
         if (selectedButton) selectedButton.setAttribute("aria-pressed", "false");
         message.textContent = `Those names do not match. Try again.`;
         return;
@@ -1142,15 +1160,15 @@
       selectedSource = null;
       const items = activity.querySelectorAll(".connect-item");
       for (const item of items) {
-        if ((item.lang === "pl" && item.textContent === source.pl)
-          || (item.lang === "en" && item.textContent === source.en)) {
+        if ((item.lang === sourceLanguage && item.textContent === source[sourceLanguage])
+          || (item.lang === targetLanguage && item.textContent === source[targetLanguage])) {
           item.classList.add("matched");
           item.disabled = true;
           item.setAttribute("aria-pressed", "false");
         }
       }
       updateProgress();
-      message.textContent = `Matched ${source.pl} with ${source.en}.`;
+      message.textContent = `Matched ${source[sourceLanguage]} with ${source[targetLanguage]}.`;
       showPronunciation(source);
       if (matched.size === round.length) {
         if (inContinuousPlay()) {
@@ -1211,8 +1229,8 @@
 
     function renderTyping() {
       const bird = round[index];
-      const promptLanguage = Math.random() < 0.5 ? "en" : "pl";
-      const answerLanguage = promptLanguage === "en" ? "pl" : "en";
+      const promptLanguage = Math.random() < 0.5 ? targetLanguage : sourceLanguage;
+      const answerLanguage = promptLanguage === targetLanguage ? sourceLanguage : targetLanguage;
       const prompt = document.createElement("p");
       prompt.className = "prompt";
       prompt.lang = promptLanguage;
@@ -1222,7 +1240,8 @@
       const input = document.createElement("input");
       input.type = "text";
       input.autocomplete = "off";
-      input.placeholder = `${answerLanguage === "en" ? "English" : "Polish"} translation`;
+      input.placeholder = `${languageNames[answerLanguage]} translation`;
+      input.lang = answerLanguage;
       input.setAttribute("aria-label", `Type the ${input.placeholder}`);
       input.required = true;
       const submit = document.createElement("button");
@@ -1280,7 +1299,7 @@
         showNextButton();
       });
       activity.append(prompt, form, hint);
-      if (promptLanguage === "en") showPronunciation(bird);
+      if (promptLanguage === targetLanguage) showPronunciation(bird);
       if (!window.matchMedia("(pointer: coarse)").matches) input.focus();
     }
 
@@ -1326,6 +1345,14 @@
     }
 
     const sharedProgress = createSharedProgress({
+      onPairChange(pair) {
+        const languages = languagePairs[pair];
+        sourceLanguage = languages.source;
+        targetLanguage = languages.target;
+        pairInput.value = pair;
+        showHome();
+        updateLanguageLabels();
+      },
       onSettings(settings) {
         if (!game.classList.contains("hidden")) return;
         mode = settings.mode;
@@ -1333,6 +1360,19 @@
         updateStatusFilter();
       }
     });
+    function updateLanguageLabels() {
+      const source = languageNames[sourceLanguage];
+      const target = languageNames[targetLanguage];
+      const descriptions = [
+        `Read the ${source} name and reveal its ${target} translation.`,
+        `Choose the correct ${target} name from four options.`,
+        `Match each ${source} name with its ${target} translation.`,
+        "Type the translation of each bird name."
+      ];
+      difficultyButtons.forEach((button, index) => { button.querySelector("span").textContent = descriptions[index]; });
+      document.getElementById("profile-leaderboard-link").href = `leaderboard.html?pair=${pairInput.value}`;
+      pairInput.title = languagePairs[pairInput.value].label;
+    }
     function recordProgress(kind, bird) {
       sharedProgress.record(kind, bird.id);
     }
