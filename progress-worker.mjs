@@ -1,4 +1,5 @@
 const categories = new Set(["breeding", "migrating", "rare", "exceptional", "historical", "captive"]);
+const languagePairs = new Set(["pl-en", "da-en", "pl-da"]);
 
 function response(data, status, origin) {
   return new Response(JSON.stringify(data), {
@@ -62,31 +63,32 @@ export default {
 
     try {
       if (request.method === "GET") {
+        const pair = url.searchParams.get("pair") ?? "pl-en";
+        if (!languagePairs.has(pair)) return response({ error: "Invalid language pair." }, 400, origin);
         if (url.pathname === "/leaderboard") {
-          const leaders = await env.PROGRESS_DB.prepare(
-            "WITH personal_scores AS (SELECT profile, mode, score, total, mistakes, occurred_at, id, ROW_NUMBER() OVER (PARTITION BY profile, mode ORDER BY score DESC, mistakes ASC, total DESC, occurred_at DESC, id DESC) AS personal_rank FROM progress_scores), ranked_scores AS (SELECT profile, mode, score, total, mistakes, ROW_NUMBER() OVER (PARTITION BY mode ORDER BY score DESC, mistakes ASC, total DESC, profile COLLATE NOCASE ASC) AS leaderboard_rank FROM personal_scores WHERE personal_rank = 1) SELECT profile, mode, score, total, mistakes FROM ranked_scores WHERE leaderboard_rank <= 3 ORDER BY mode, leaderboard_rank"
-          ).all();
-          return response({ scores: leaders.results }, 200, origin);
+          const leaders = await env.PROGRESS_DB.batch([1, 2, 3].map(mode => env.PROGRESS_DB.prepare(
+            "SELECT profile, mode, score, total, mistakes, rounds, 100.0 * score / (score + mistakes) AS accuracy FROM learning_leaderboard_totals WHERE pair = ? AND mode = ? AND score + mistakes > 0 ORDER BY 100.0 * score / (score + mistakes) DESC, mistakes ASC, total DESC, profile COLLATE NOCASE ASC LIMIT 3"
+          ).bind(pair, mode)));
+          return response({ scores: leaders.flatMap(result => result.results) }, 200, origin);
         }
         const profile = normalizeProfile(url.searchParams.get("profile"));
         if (!profile) return response({ error: "Enter a profile name of 1–40 characters." }, 400, origin);
         const stats = await env.PROGRESS_DB.prepare(
-          "SELECT bird_id AS birdId, SUM(kind = 'seen') AS seen, SUM(kind = 'correct') AS correct, SUM(kind = 'mistake') AS mistakes FROM progress_events WHERE profile = ? AND bird_id IS NOT NULL GROUP BY bird_id"
-        ).bind(profile).all();
+          "SELECT bird_id AS birdId, seen, correct, mistakes FROM learning_bird_totals WHERE profile = ? AND pair = ? ORDER BY bird_id"
+        ).bind(profile, pair).all();
         const latest = await env.PROGRESS_DB.prepare(
-          "SELECT settings, occurred_at AS occurredAt, id FROM progress_events WHERE profile = ? AND kind = 'settings' ORDER BY occurred_at DESC, id DESC LIMIT 1"
-        ).bind(profile).first();
-        const scoreRows = await env.PROGRESS_DB.prepare(
-          "SELECT mode, score, total, mistakes FROM progress_scores WHERE profile = ? ORDER BY score DESC, mistakes ASC, occurred_at DESC, id DESC"
-        ).bind(profile).all();
-        const scores = new Map();
-        for (const row of scoreRows.results) {
-          if (!scores.has(row.mode)) scores.set(row.mode, row);
-        }
+          "SELECT settings, occurred_at AS occurredAt, id FROM learning_events WHERE profile = ? AND pair = ? AND kind = 'settings' ORDER BY occurred_at DESC, id DESC LIMIT 1"
+        ).bind(profile, pair).first();
+        const scoreRows = await env.PROGRESS_DB.batch([1, 2, 3].map(mode => env.PROGRESS_DB.prepare(
+          "SELECT mode, score, total, mistakes, occurred_at, id FROM learning_scores WHERE profile = ? AND pair = ? AND mode = ? ORDER BY score DESC, mistakes ASC, occurred_at DESC, id DESC LIMIT 1"
+        ).bind(profile, pair, mode)));
+        const scores = scoreRows.flatMap(result => result.results);
+        scores.sort((a, b) => b.score - a.score || a.mistakes - b.mistakes
+          || b.occurred_at.localeCompare(a.occurred_at) || b.id.localeCompare(a.id));
         return response({
           birds: stats.results,
           settings: latest ? { value: JSON.parse(latest.settings), occurredAt: latest.occurredAt, id: latest.id } : null,
-          scores: [...scores.values()]
+          scores: scores.map(({ mode, score, total, mistakes }) => ({ mode, score, total, mistakes }))
         }, 200, origin);
       }
 
@@ -99,16 +101,19 @@ export default {
         return response({ error: "Invalid JSON." }, 400, origin);
       }
       const profile = normalizeProfile(body && body.profile);
-      if (!profile || !Array.isArray(body.events) || body.events.length < 1 || body.events.length > 100
-        || !body.events.every(validEvent)) return response({ error: "Invalid profile or progress events." }, 400, origin);
-      const statement = "INSERT OR IGNORE INTO progress_events (id, profile, kind, bird_id, occurred_at, settings) VALUES (?, ?, ?, ?, ?, ?)";
-      const scoreStatement = "INSERT OR IGNORE INTO progress_scores (id, profile, mode, score, total, mistakes, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?)";
+      const pair = body?.pair === undefined ? "pl-en" : body.pair;
+      if (!profile || !languagePairs.has(pair) || !Array.isArray(body.events) || body.events.length < 1 || body.events.length > 100
+        || !body.events.every(event => validEvent(event) && (event.pair === undefined || event.pair === pair))) {
+        return response({ error: "Invalid profile, language pair or progress events." }, 400, origin);
+      }
+      const statement = "INSERT OR IGNORE INTO learning_events (id, profile, pair, kind, bird_id, occurred_at, settings) VALUES (?, ?, ?, ?, ?, ?, ?)";
+      const scoreStatement = "INSERT OR IGNORE INTO learning_scores (id, profile, pair, mode, score, total, mistakes, occurred_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
       await env.PROGRESS_DB.batch(body.events.map(event => event.kind === "score"
         ? env.PROGRESS_DB.prepare(scoreStatement).bind(
-          event.id, profile, event.score.mode, event.score.score, event.score.total, event.score.mistakes, event.occurredAt
+          event.id, profile, pair, event.score.mode, event.score.score, event.score.total, event.score.mistakes, event.occurredAt
         )
         : env.PROGRESS_DB.prepare(statement).bind(
-          event.id, profile, event.kind, event.kind === "settings" ? null : event.birdId,
+          event.id, profile, pair, event.kind, event.kind === "settings" ? null : event.birdId,
           event.occurredAt, event.kind === "settings" ? JSON.stringify(event.settings) : null
         )));
       return response({ saved: body.events.length }, 200, origin);

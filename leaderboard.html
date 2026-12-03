@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="bird-progress-api" content="https://bird-words-progress.protoooli.workers.dev/progress">
   <title>Global leaderboard — Bird Words</title>
+  <link rel="stylesheet" href="languages.css">
   <style>
     @font-face {
       font-family: Inter;
@@ -55,6 +56,7 @@
     }
     #leaderboard > h2 { margin: 0 0 1rem; font-size: 1.35rem; font-weight: 600; }
     #leaderboard-status { color: #cbd0da; }
+    #leaderboard-pair { display: inline-flex; margin-left: .5rem; }
     #leaderboard-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
     .leaderboard-mode { min-width: 0; }
     .leaderboard-mode h3 { margin: 0 0 .5rem; color: #e8e3dc; font-size: 1rem; font-weight: 500; }
@@ -74,10 +76,19 @@
     </header>
     <section id="leaderboard" aria-labelledby="leaderboard-title">
       <h2 id="leaderboard-title">Global leaderboard</h2>
+      <label for="leaderboard-pair">Learning languages</label>
+      <select id="leaderboard-pair" class="language-select" title="Polish – English">
+        <button type="button"><selectedcontent></selectedcontent></button>
+        <option value="pl-en" aria-label="Polish – English"><span class="flag-fallback">🇵🇱–🇬🇧</span><span class="flag-images" aria-hidden="true"><img src="assets/flag-pl.svg" alt=""><img src="assets/flag-en.svg" alt=""></span></option>
+        <option value="da-en" aria-label="Danish – English"><span class="flag-fallback">🇩🇰–🇬🇧</span><span class="flag-images" aria-hidden="true"><img src="assets/flag-da.svg" alt=""><img src="assets/flag-en.svg" alt=""></span></option>
+        <option value="pl-da" aria-label="Polish – Danish"><span class="flag-fallback">🇵🇱–🇩🇰</span><span class="flag-images" aria-hidden="true"><img src="assets/flag-pl.svg" alt=""><img src="assets/flag-da.svg" alt=""></span></option>
+      </select>
+      <p>Overall accuracy across all completed rounds in each game: correct attempts divided by correct and wrong attempts. Ties use fewer mistakes, then more questions played.</p>
       <p id="leaderboard-status" role="status" aria-live="polite">Loading scores…</p>
       <div id="leaderboard-list"></div>
     </section>
   </main>
+  <script src="languages.js"></script>
   <script src="leaderboard.js"></script>
 </body>
 </html>

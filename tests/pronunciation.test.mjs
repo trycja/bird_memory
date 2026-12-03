@@ -17,7 +17,7 @@ function element() {
   };
 }
 
-function setup(speechSynthesis) {
+function setup(speechSynthesis, targetLanguage = "en") {
   const pronunciation = element();
   const window = {
     speechSynthesis,
@@ -26,6 +26,7 @@ function setup(speechSynthesis) {
     }
   };
   const game = vm.createContext({
+    targetLanguage, languageNames: { en: "English", da: "Danish" },
     window,
     pronunciation,
     document: { createElement: element, createElementNS: element },
@@ -33,9 +34,28 @@ function setup(speechSynthesis) {
       return { ...element(), textContent: text, className, click };
     }
   });
+
   vm.runInContext(html.slice(start, end), game);
   return { game, pronunciation };
 }
+
+test("uses a Danish voice without showing English text or an invented Danish IPA guide", () => {
+  const spoken = [];
+  const danish = { lang: "da-DK" };
+  const { game, pronunciation } = setup({
+    getVoices: () => [{ lang: "en-GB" }, danish],
+    cancel() {}, speak(utterance) { spoken.push(utterance); }
+  }, "da");
+  game.showPronunciation({ en: "House sparrow", da: "Gråspurv", pronunciation: "English IPA" });
+  const [guide, button] = pronunciation.children[0].children;
+  assert.equal(guide.textContent, "Gråspurv");
+  assert.equal(guide.lang, "da");
+  assert.equal(button["aria-label"], "Listen to the Danish pronunciation of Gråspurv");
+  button.click();
+  assert.equal(spoken[0].lang, "da-DK");
+  assert.equal(spoken[0].text, "Gråspurv");
+  assert.equal(spoken[0].voice, danish);
+});
 
 test("shows the approximate guide and speaks only on demand using a British voice", () => {
   const spoken = [];

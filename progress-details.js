@@ -3,6 +3,8 @@ const profileElement = document.getElementById("details-profile");
 const status = document.getElementById("details-status");
 const list = document.getElementById("details-list");
 const profile = new URLSearchParams(location.search).get("profile")?.trim().normalize("NFC").toLowerCase();
+const pair = new URLSearchParams(location.search).get("pair") ?? "pl-en";
+const languages = Object.hasOwn(languagePairs, pair) ? languagePairs[pair] : null;
 const birdsById = new Map(birds.map(bird => [bird.id, bird]));
 
 function increment(stats, event) {
@@ -16,13 +18,14 @@ function increment(stats, event) {
 
 function render(rows) {
   list.replaceChildren();
-  rows.sort((a, b) => (birdsById.get(a.birdId)?.pl || a.birdId).localeCompare(birdsById.get(b.birdId)?.pl || b.birdId, "pl"));
+  rows.sort((a, b) => (birdsById.get(a.birdId)?.[languages.source] || a.birdId)
+    .localeCompare(birdsById.get(b.birdId)?.[languages.source] || b.birdId, languages.source));
   for (const row of rows) {
     const bird = birdsById.get(row.birdId);
     const item = document.createElement("li");
     const name = document.createElement("span");
     name.className = "bird-name";
-    name.textContent = bird ? `${bird.pl} / ${bird.en}` : row.birdId;
+    name.textContent = bird ? `${bird[languages.source]} / ${bird[languages.target]}` : row.birdId;
     const counts = document.createElement("span");
     counts.className = "bird-counts";
     counts.textContent = `Seen: ${row.seen} · Correct: ${row.correct} · Mistakes: ${row.mistakes}`;
@@ -50,15 +53,18 @@ async function readLocalProgress(selected) {
   try {
     const cached = await new Promise((resolve, reject) => {
       const transaction = database.transaction("data", "readonly");
-      const request = transaction.objectStore("data").get(`profile:${selected}`);
-      transaction.oncomplete = () => resolve(request.result);
+      const store = transaction.objectStore("data");
+      const request = store.get(`pair-profile:${pair}:${selected}`);
+      const legacy = pair === "pl-en" ? store.get(`profile:${selected}`) : null;
+      transaction.oncomplete = () => resolve(request.result || legacy?.result);
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error || new Error("Could not read local profile data."));
     });
     const pending = await new Promise((resolve, reject) => {
       const transaction = database.transaction("events", "readonly");
       const request = transaction.objectStore("events").getAll();
-      transaction.oncomplete = () => resolve(request.result.filter(event => event.profile === selected));
+      transaction.oncomplete = () => resolve(request.result.filter(event =>
+        event.profile === selected && (event.pair || "pl-en") === pair));
       transaction.onerror = () => reject(transaction.error);
       transaction.onabort = () => reject(transaction.error || new Error("Could not read pending profile events."));
     });
@@ -69,11 +75,15 @@ async function readLocalProgress(selected) {
 }
 
 async function load() {
+  if (!languages) {
+    status.textContent = "Select a supported language pair in the game.";
+    return;
+  }
   if (!profile || profile.length > 40 || /[\u0000-\u001f\u007f]/.test(profile)) {
     status.textContent = "Select a profile in the game to view per-bird details.";
     return;
   }
-  profileElement.textContent = `Profile: ${profile}`;
+  profileElement.textContent = `Profile: ${profile} · ${languages.label}`;
   let local = null;
   let localError = null;
   try {
@@ -88,6 +98,7 @@ async function load() {
   try {
     const url = new URL(api);
     url.searchParams.set("profile", profile);
+    url.searchParams.set("pair", pair);
     const response = await fetch(url);
     if (!response.ok) throw new Error(`Progress service returned HTTP ${response.status}.`);
     const data = await response.json();

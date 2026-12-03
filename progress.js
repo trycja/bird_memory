@@ -1,25 +1,38 @@
-function createSharedProgress({ onSettings }) {
+function createSharedProgress({ onSettings, onPairChange }) {
   const form = document.getElementById("profile-form");
   const nameInput = document.getElementById("profile-name");
   const guestButton = document.getElementById("profile-guest");
   const status = document.getElementById("profile-status");
   const summary = document.getElementById("profile-summary-text");
   const detailsLink = document.getElementById("profile-details-link");
+  const pairInput = document.getElementById("language-pair");
   const api = document.querySelector('meta[name="bird-progress-api"]').content.trim();
   let profile = "";
-  const guestStats = { seen: 0, correct: 0, mistakes: 0 };
+  let pair = pairInput.value;
+  const guestStats = new Map();
   let guestSettings = null;
   let selection = 0;
   let settingsVersion = 0;
   let syncing = null;
   let syncAgain = false;
+  let syncTimer = null;
+
+  function profileKey(selected, selectedPair) {
+    return `pair-profile:${selectedPair}:${selected}`;
+  }
+
+  function guestTotals() {
+    if (!guestStats.has(pair)) guestStats.set(pair, { seen: 0, correct: 0, mistakes: 0 });
+    return guestStats.get(pair);
+  }
 
   function setStatus(text) {
     status.textContent = text;
   }
 
   function renderGuest() {
-    summary.textContent = `Guest · Seen: ${guestStats.seen} · Correct: ${guestStats.correct} · Mistakes: ${guestStats.mistakes}.`;
+    const totals = guestTotals();
+    summary.textContent = `Guest · Seen: ${totals.seen} · Correct: ${totals.correct} · Mistakes: ${totals.mistakes}.`;
     detailsLink.hidden = true;
   }
 
@@ -45,11 +58,11 @@ function createSharedProgress({ onSettings }) {
     });
   }
 
-  async function commitBatch(selected, data, events) {
+  async function commitBatch(selected, selectedPair, data, events) {
     const db = await database;
     await new Promise((resolve, reject) => {
       const tx = db.transaction(["events", "data"], "readwrite");
-      tx.objectStore("data").put(data, `profile:${selected}`);
+      tx.objectStore("data").put(data, profileKey(selected, selectedPair));
       for (const event of events) tx.objectStore("events").delete(event.id);
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
@@ -62,10 +75,13 @@ function createSharedProgress({ onSettings }) {
     return result.length && result.length <= 40 && !/[\u0000-\u001f\u007f]/.test(result) ? result : "";
   }
 
-  async function snapshot(selected) {
-    const cached = await transaction("data", "readonly", store => store.get(`profile:${selected}`));
+  async function snapshot(selected, selectedPair) {
+    let cached = await transaction("data", "readonly", store => store.get(profileKey(selected, selectedPair)));
+    if (!cached && selectedPair === "pl-en") {
+      cached = await transaction("data", "readonly", store => store.get(`profile:${selected}`));
+    }
     const pending = (await transaction("events", "readonly", store => store.getAll()))
-      .filter(event => event.profile === selected);
+      .filter(event => event.profile === selected && (event.pair || "pl-en") === selectedPair);
     const stats = new Map((cached?.birds || []).map(item => [item.birdId, { ...item }]));
     let settings = cached?.settings || null;
     for (const event of pending) {
@@ -87,13 +103,13 @@ function createSharedProgress({ onSettings }) {
     return { birds: [...stats.values()], settings, pending: pending.length };
   }
 
-  async function render(selected) {
+  async function render(selected, selectedPair = pair) {
     if (!selected) {
       renderGuest();
       return null;
     }
-    const data = await snapshot(selected);
-    if (profile !== selected) return null;
+    const data = await snapshot(selected, selectedPair);
+    if (profile !== selected || pair !== selectedPair) return null;
     const total = data.birds.reduce((sum, row) => {
       sum.seen += row.seen;
       sum.correct += row.correct;
@@ -101,7 +117,7 @@ function createSharedProgress({ onSettings }) {
       return sum;
     }, { seen: 0, correct: 0, mistakes: 0 });
     summary.textContent = `Profile: ${selected} · Seen: ${total.seen} · Correct: ${total.correct} · Mistakes: ${total.mistakes}.`;
-    detailsLink.href = `progress-details.html?profile=${encodeURIComponent(selected)}`;
+    detailsLink.href = `progress-details.html?profile=${encodeURIComponent(selected)}&pair=${selectedPair}`;
     detailsLink.hidden = false;
     return data;
   }
@@ -121,13 +137,16 @@ function createSharedProgress({ onSettings }) {
     return result.json();
   }
 
-  function fetchProfile(selected) {
+  function fetchProfile(selected, selectedPair) {
     const url = new URL(api);
     url.searchParams.set("profile", selected);
+    url.searchParams.set("pair", selectedPair);
     return request(url.href);
   }
 
   function sync() {
+    window.clearTimeout(syncTimer);
+    syncTimer = null;
     if (syncing) {
       syncAgain = true;
       return syncing;
@@ -138,28 +157,35 @@ function createSharedProgress({ onSettings }) {
     }
     syncing = (async () => {
       try {
+        const refreshed = new Set();
         do {
           syncAgain = false;
           const pending = await transaction("events", "readonly", store => store.getAll());
           if (pending.length) {
             const selected = pending[0].profile;
-            const batch = pending.filter(event => event.profile === selected).slice(0, 100);
+            const selectedPair = pending[0].pair || "pl-en";
+            const batch = pending.filter(event => event.profile === selected
+              && (event.pair || "pl-en") === selectedPair).slice(0, 100);
             await request(api, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ profile: selected, events: batch })
+              body: JSON.stringify({ profile: selected, pair: selectedPair, events: batch })
             });
-            const data = await fetchProfile(selected);
-            await commitBatch(selected, data, batch);
+            const data = await fetchProfile(selected, selectedPair);
+            await commitBatch(selected, selectedPair, data, batch);
+            refreshed.add(profileKey(selected, selectedPair));
             syncAgain = true;
             continue;
           }
           const selected = profile;
+          const selectedPair = pair;
           if (selected) {
-            const data = await fetchProfile(selected);
-            await transaction("data", "readwrite", store => store.put(data, `profile:${selected}`));
-            if (profile === selected) {
-              await render(selected);
+            if (!refreshed.has(profileKey(selected, selectedPair))) {
+              const data = await fetchProfile(selected, selectedPair);
+              await transaction("data", "readwrite", store => store.put(data, profileKey(selected, selectedPair)));
+            }
+            if (profile === selected && pair === selectedPair) {
+              await render(selected, selectedPair);
               setStatus("Progress synced.");
             }
           }
@@ -176,18 +202,20 @@ function createSharedProgress({ onSettings }) {
 
   async function queue(kind, value) {
     const selected = profile;
+    const selectedPair = pair;
     if (!selected) return;
     try {
       const event = {
         id: crypto.randomUUID(),
         profile: selected,
+        pair: selectedPair,
         kind,
         occurredAt: new Date().toISOString(),
         ...(kind === "settings" ? { settings: value } : kind === "score" ? { score: value } : { birdId: value })
       };
       await transaction("events", "readwrite", store => store.add(event));
-      if (profile === selected) await render(selected);
-      void sync();
+      if (profile === selected && pair === selectedPair) await render(selected, selectedPair);
+      if (syncTimer === null) syncTimer = window.setTimeout(() => { void sync(); }, 1000);
     } catch (error) {
       console.error("Could not save progress locally:", error);
       setStatus(`Could not save progress on this device: ${error.message}`);
@@ -202,16 +230,17 @@ function createSharedProgress({ onSettings }) {
     }
     const currentSelection = ++selection;
     const version = settingsVersion;
+    const selectedPair = pair;
     profile = selected;
     nameInput.value = selected;
     try {
       await transaction("data", "readwrite", store => store.put(selected, "selected"));
       if (currentSelection !== selection) return;
-      const cached = await render(selected);
+      const cached = await render(selected, selectedPair);
       if (cached?.settings && settingsVersion === version) onSettings(cached.settings.value);
       await sync();
-      if (profile === selected && currentSelection === selection && settingsVersion === version) {
-        const updated = await render(selected);
+      if (profile === selected && pair === selectedPair && currentSelection === selection && settingsVersion === version) {
+        const updated = await render(selected, selectedPair);
         if (updated?.settings && settingsVersion === version) onSettings(updated.settings.value);
       }
     } catch (error) {
@@ -228,9 +257,7 @@ function createSharedProgress({ onSettings }) {
     selection++;
     profile = "";
     nameInput.value = "";
-    guestStats.seen = 0;
-    guestStats.correct = 0;
-    guestStats.mistakes = 0;
+    guestStats.clear();
     guestSettings = null;
     await render("");
     try {
@@ -242,11 +269,45 @@ function createSharedProgress({ onSettings }) {
       setStatus(`Could not update profile selection: ${error.message}`);
     }
   });
+  pairInput.addEventListener("change", async () => {
+    const selectedPair = pairInput.value;
+    if (!Object.hasOwn(languagePairs, selectedPair)) {
+      setStatus("Select a supported language pair.");
+      return;
+    }
+    const currentSelection = ++selection;
+    settingsVersion++;
+    pair = selectedPair;
+    onPairChange(pair);
+    try {
+      await transaction("data", "readwrite", store => store.put(pair, "pair"));
+      if (currentSelection !== selection) return;
+      if (profile) await openProfile(profile);
+      else {
+        await render("");
+        setStatus("Playing as guest.");
+        void sync();
+      }
+    } catch (error) {
+      console.error("Could not change language pair:", error);
+      setStatus(`Could not change language pair: ${error.message}`);
+    }
+  });
   window.addEventListener("online", () => { void sync(); });
-  window.setInterval(() => { void sync(); }, 30000);
+  window.setInterval(() => {
+    if (!document.hidden) void sync();
+  }, 30000);
   void (async () => {
     try {
       const initialSelection = selection;
+      const savedPair = await transaction("data", "readonly", store => store.get("pair"));
+      if (selection !== initialSelection) return;
+      if (savedPair) {
+        if (!Object.hasOwn(languagePairs, savedPair)) throw new Error("Saved language pair is not supported.");
+        pair = savedPair;
+        pairInput.value = pair;
+        onPairChange(pair);
+      }
       const selected = await transaction("data", "readonly", store => store.get("selected"));
       if (selection !== initialSelection) return;
       if (selected) await openProfile(selected);
@@ -267,7 +328,7 @@ function createSharedProgress({ onSettings }) {
         void queue(kind, birdId);
       } else if (kind === "seen" || kind === "correct" || kind === "mistake") {
         const counter = kind === "mistake" ? "mistakes" : kind;
-        guestStats[counter]++;
+        guestTotals()[counter]++;
         renderGuest();
       }
     },

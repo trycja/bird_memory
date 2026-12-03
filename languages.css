@@ -1,0 +1,28 @@
+.language-select {
+  min-height: 44px;
+  width: 6rem;
+  max-width: 100%;
+  padding: .45rem .3rem;
+  border: 1px solid #c9e8e640;
+  border-radius: .75rem;
+  background: #070e1c;
+  color: #fff;
+  font: inherit;
+}
+.language-select:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+.flag-images { display: none; }
+@supports (appearance: base-select) {
+  .language-select, .language-select::picker(select) { appearance: base-select; }
+  .language-select { display: flex; align-items: center; justify-content: space-between; gap: .3rem; }
+  .language-select > button { padding: 0; min-height: 0; border: 0; background: transparent; color: inherit; }
+  .language-select::picker(select) { padding: .25rem; border: 1px solid #c9e8e640; border-radius: .75rem; background: #0b1c22; color: #fff; }
+  .language-select option { padding: .6rem .45rem; border-radius: .4rem; }
+  .language-select option:checked { background: #173943; }
+  .language-select option:hover, .language-select option:focus { background: #305d48; }
+  .language-select option::checkmark { display: none; }
+  .flag-fallback { display: none; }
+  .flag-images { display: inline-flex; align-items: center; gap: .25rem; vertical-align: middle; }
+  .flag-images::after { content: "–"; order: 1; }
+  .flag-images img:last-child { order: 2; }
+  .flag-images img { width: 1.4rem; height: 1rem; object-fit: fill; border: 1px solid #ffffff40; }
+}

@@ -21,6 +21,7 @@ function element(tagName) {
 
 function setup(fetch) {
   const context = vm.createContext({
+    sourceLanguage: "pl",
     URL, URLSearchParams, fetch,
     document: { createElement: element, createTextNode: text => ({ textContent: text }) },
     DOMParser: class {

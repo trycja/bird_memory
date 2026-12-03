@@ -30,7 +30,7 @@ test("classifies unrelated, multiple-error and blank answers as wrong", () => {
   assert.equal(typingResult("   ", "Wróbel"), "wrong");
 });
 
-function setupTypingGame(coarsePointer = false, bird = { en: "Great Tit", pl: "Bogatka" }, random = 0.5) {
+function setupTypingGame(coarsePointer = false, bird = { en: "Great Tit", pl: "Bogatka" }, random = 0.5, pair = { source: "pl", target: "en" }) {
   const pronounced = [];
   const recorded = [];
   function element(tagName) {
@@ -49,6 +49,7 @@ function setupTypingGame(coarsePointer = false, bird = { en: "Great Tit", pl: "B
   const math = Object.create(Math);
   math.random = () => random;
   const game = vm.createContext({
+    sourceLanguage: pair.source, targetLanguage: pair.target, languageNames: { en: "English", pl: "Polish", da: "Danish" },
     Math: math,
     activity,
     message: element("p"),
@@ -68,6 +69,7 @@ function setupTypingGame(coarsePointer = false, bird = { en: "Great Tit", pl: "B
     showPronunciation(bird) { pronounced.push(bird.en); },
     updateContinuousActions() {}
   });
+
   const renderEnd = html.indexOf("    function showNextButton()", end);
   assert.ok(renderEnd !== -1, "Typing render function must exist in the game page");
   vm.runInContext(
@@ -79,6 +81,25 @@ function setupTypingGame(coarsePointer = false, bird = { en: "Great Tit", pl: "B
   game.renderTyping();
   return { game, activity, pronounced, recorded };
 }
+
+test("accepts Danish answers with diacritics and uses both directions of the selected pair", () => {
+  const bird = { en: "House sparrow", pl: "Wróbel", da: "Gråspurv" };
+  for (const [pair, random, prompt, answer] of [
+    [{ source: "pl", target: "da" }, 0.5, "Wróbel", "gråspurv"],
+    [{ source: "pl", target: "da" }, 0.1, "Gråspurv", "wróbel"],
+    [{ source: "da", target: "en" }, 0.5, "Gråspurv", "house sparrow"]
+  ]) {
+    const { game, activity } = setupTypingGame(false, bird, random, pair);
+    assert.equal(activity.children[0].textContent, prompt);
+    const form = activity.children[1];
+    form.children[0].value = answer;
+    form.listeners.submit({ preventDefault() {} });
+    assert.equal(vm.runInContext("roundCorrectCount", game), 1);
+  }
+  assert.equal(typingResult("gråspurv", "Gråspurv"), "correct");
+  assert.equal(typingResult("graaspurv", "Gråspurv"), "wrong");
+  assert.equal(typingResult("graspurv", "Gråspurv"), "almost");
+});
 
 test("does not reveal the English answer's pronunciation before submission", () => {
   const { activity, pronounced } = setupTypingGame();
