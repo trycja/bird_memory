@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="bird-progress-api" content="https://bird-words-progress.protoooli.workers.dev/progress">
-  <title>Per-bird details — Bird Words</title>
+  <title>Progress details — Bird Words</title>
   <style>
     @font-face {
       font-family: Inter;
@@ -55,13 +55,32 @@
     }
     #details > h2 { margin: 0 0 .4rem; font-size: 1.35rem; font-weight: 600; }
     #details-profile, #details-status { color: #cbd0da; }
-    #details-list { display: grid; gap: .55rem; margin: 1rem 0 0; padding: 0; list-style: none; }
-    #details-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem 1rem; padding: .65rem .75rem; border: 1px solid #c9e8e640; border-radius: .75rem; background: #07191d66; }
+    #details-list, #daily-values-list { display: grid; gap: .55rem; margin: 1rem 0 0; padding: 0; list-style: none; }
+    #details-list li, #daily-values-list li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem 1rem; padding: .65rem .75rem; border: 1px solid #c9e8e640; border-radius: .75rem; background: #07191d66; }
     .bird-name { font-weight: 500; }
     .bird-counts { color: #cbd0da; font-size: .9rem; }
+    .chart-scroll { overflow-x: auto; margin: 1.5rem 0 1rem; }
+    .chart-layout { display: grid; grid-template-columns: 3rem minmax(0, 1fr); padding-top: .5rem; }
+    .chart-axis { position: sticky; left: 0; z-index: 1; height: 220px; background: #102629; color: #cbd0da; font-size: .75rem; }
+    .chart-axis span { position: absolute; right: .5rem; transform: translateY(-50%); }
+    .chart-axis span:nth-child(1) { top: 0; }
+    .chart-axis span:nth-child(2) { top: 50%; }
+    .chart-axis span:nth-child(3) { top: 100%; }
+    .chart-columns, .chart-labels { display: grid; gap: 3px; }
+    .chart-columns { height: 220px; border-top: 1px solid #c9e8e640; border-bottom: 1px solid #c9e8e640; background: linear-gradient(to top, #c9e8e640 1px, transparent 1px) 0 0 / 100% 50%; }
+    .chart-column { display: flex; align-items: flex-end; justify-content: center; height: 100%; }
+    .chart-bar { width: 100%; max-width: 20px; background: #74d5ac; border-radius: 3px 3px 0 0; }
+    .chart-bar.zero { min-height: 2px; }
+    .chart-labels span { justify-self: center; margin-top: .3rem; writing-mode: vertical-rl; color: #cbd0da; font-size: .7rem; font-variant-numeric: tabular-nums; }
+    #daily-values summary { cursor: pointer; }
+    .views { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.25rem; }
+    .views button { min-height: 44px; padding: .5rem .85rem; border: 1px solid #c9e8e640; border-radius: 999px; background: #173943de; color: #f2f8fb; font: inherit; cursor: pointer; }
+    .views button[aria-pressed="true"] { border-color: #9cebc2; background: #246f52; }
+    .views button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
     @media (max-width: 600px) {
       body { padding: 1.25rem .75rem; }
       #details-list li { display: grid; }
+      #daily-values-list li { display: grid; }
     }
   </style>
 </head>
@@ -72,10 +91,29 @@
       <a class="back-link" href="index.html">Back to game</a>
     </header>
     <section id="details" aria-labelledby="details-title">
+      <nav class="views" aria-label="Statistics views">
+        <button type="button" data-view="birds" aria-pressed="true">Per-bird details</button>
+        <button type="button" data-view="overall" aria-pressed="false">Success rate</button>
+        <button type="button" data-view="daily" aria-pressed="false">Last 30 days</button>
+      </nav>
       <h2 id="details-title">Per-bird details</h2>
       <p id="details-profile"></p>
       <p id="details-status" role="status" aria-live="polite">Loading details…</p>
+      <p id="details-result"></p>
       <ul id="details-list"></ul>
+      <div id="daily-chart" class="chart-scroll" role="region" aria-label="Daily success rate chart, scroll horizontally" tabindex="0" hidden>
+        <div class="chart-layout">
+          <div class="chart-axis" aria-hidden="true"><span>100%</span><span>50%</span><span>0%</span></div>
+          <div id="chart-plot">
+            <div id="chart-columns" class="chart-columns" aria-hidden="true"></div>
+            <div id="chart-labels" class="chart-labels" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+      <details id="daily-values" hidden>
+        <summary>Daily values</summary>
+        <ul id="daily-values-list"></ul>
+      </details>
     </section>
   </main>
   <script src="birds.js"></script>

@@ -152,6 +152,8 @@ CREATE TABLE IF NOT EXISTS learning_events (
 );
 CREATE INDEX IF NOT EXISTS learning_events_settings
   ON learning_events(profile, pair, occurred_at DESC, id DESC) WHERE kind = 'settings';
+CREATE INDEX IF NOT EXISTS learning_events_daily
+  ON learning_events(profile, pair, occurred_at, kind) WHERE kind IN ('correct', 'mistake');
 
 CREATE TABLE IF NOT EXISTS learning_scores (
   id TEXT PRIMARY KEY,

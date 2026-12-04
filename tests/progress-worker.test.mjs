@@ -98,6 +98,45 @@ test("syncs profiles independently and retries events without double-counting", 
   }
 });
 
+test("details returns daily counts and accepted pending IDs for the selected profile and pair", { skip: !sqlite && "A Node version with built-in SQLite is required" }, async () => {
+  const { db, call } = await setup();
+  try {
+    const events = [
+      event(10, "correct", { birdId: "bird", occurredAt: "2026-01-02T00:00:00.000Z" }),
+      event(11, "mistake", { birdId: "bird", occurredAt: "2026-01-31T23:59:59.999Z" }),
+      event(12, "correct", { birdId: "bird", occurredAt: "2026-01-01T23:59:59.999Z" }),
+      event(13, "correct", { birdId: "bird", occurredAt: "2026-02-01T00:00:00.000Z" })
+    ];
+    assert.equal((await call("POST", "profile", events, "/progress", "pl-da")).status, 200);
+    const request = new Request("https://worker.example/progress/details", {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ profile: "profile", pair: "pl-da", today: "2026-01-31", pendingIds: [events[0].id, event(99, "seen").id] })
+    });
+    const env = {
+      ALLOWED_ORIGINS: origin,
+      PROGRESS_DB: {
+        prepare(sql) {
+          return { bind(...args) { return { run() { return { results: db.prepare(sql).all(...args) }; } }; } };
+        },
+        async batch(statements) { return statements.map(statement => statement.run()); }
+      }
+    };
+    const response = await worker.fetch(request, env);
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.deepEqual(result.daily, [
+      { day: "2026-01-02", correct: 1, mistakes: 0 },
+      { day: "2026-01-31", correct: 0, mistakes: 1 }
+    ]);
+    assert.deepEqual(result.acceptedIds, [events[0].id]);
+    assert.equal(result.birds[0].correct, 3);
+    assert.equal(result.birds[0].mistakes, 1);
+  } finally {
+    db.close();
+  }
+});
+
 test("keeps the best score per mode and breaks ties by fewer mistakes", { skip: !sqlite && "A Node version with built-in SQLite is required" }, async () => {
   const { db, call } = await setup();
   try {

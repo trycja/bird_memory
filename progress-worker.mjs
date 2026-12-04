@@ -54,14 +54,43 @@ export default {
     if (!origin || !allowedOrigins.includes(origin)) return new Response("Origin not allowed", { status: 403 });
     if (request.method === "OPTIONS") return response(null, 200, origin);
     const url = new URL(request.url);
-    if (!["/progress", "/leaderboard"].includes(url.pathname)) return response({ error: "Not found." }, 404, origin);
+    if (!["/progress", "/progress/details", "/leaderboard"].includes(url.pathname)) return response({ error: "Not found." }, 404, origin);
     if (url.pathname === "/leaderboard" && request.method !== "GET") {
+      return response({ error: "Method not allowed." }, 405, origin);
+    }
+    if (url.pathname === "/progress/details" && request.method !== "POST") {
       return response({ error: "Method not allowed." }, 405, origin);
     }
     if (!["GET", "POST"].includes(request.method)) return response({ error: "Method not allowed." }, 405, origin);
     if (!env.PROGRESS_DB) return response({ error: "Progress database is not configured." }, 503, origin);
 
     try {
+      const dailyQuery = "SELECT substr(occurred_at, 1, 10) AS day, SUM(kind = 'correct') AS correct, SUM(kind = 'mistake') AS mistakes FROM learning_events WHERE profile = ? AND pair = ? AND kind IN ('correct', 'mistake') AND occurred_at >= ? AND occurred_at < ? GROUP BY substr(occurred_at, 1, 10) ORDER BY day";
+      if (url.pathname === "/progress/details") {
+        const text = await request.text();
+        if (text.length > 65536) return response({ error: "Too many pending events; sync progress before viewing details." }, 413, origin);
+        let body;
+        try { body = JSON.parse(text); } catch { return response({ error: "Invalid JSON." }, 400, origin); }
+        const profile = normalizeProfile(body?.profile);
+        const pair = body?.pair;
+        const ids = body?.pendingIds;
+        const day = body?.today;
+        if (!profile || !languagePairs.has(pair) || !Array.isArray(ids)
+          || !ids.every(id => typeof id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))
+          || typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)
+          || !Number.isFinite(Date.parse(`${day}T00:00:00.000Z`))
+          || new Date(`${day}T00:00:00.000Z`).toISOString().slice(0, 10) !== day) {
+          return response({ error: "Invalid details request." }, 400, origin);
+        }
+        const start = new Date(Date.parse(`${day}T00:00:00.000Z`) - 29 * 86400000).toISOString();
+        const end = new Date(Date.parse(`${day}T00:00:00.000Z`) + 86400000).toISOString();
+        const results = await env.PROGRESS_DB.batch([
+          env.PROGRESS_DB.prepare("SELECT bird_id AS birdId, seen, correct, mistakes FROM learning_bird_totals WHERE profile = ? AND pair = ? ORDER BY bird_id").bind(profile, pair),
+          env.PROGRESS_DB.prepare(dailyQuery).bind(profile, pair, start, end),
+          env.PROGRESS_DB.prepare("SELECT id FROM learning_events WHERE profile = ? AND pair = ? AND id IN (SELECT value FROM json_each(?))").bind(profile, pair, JSON.stringify(ids))
+        ]);
+        return response({ birds: results[0].results, daily: results[1].results, acceptedIds: results[2].results.map(row => row.id) }, 200, origin);
+      }
       if (request.method === "GET") {
         const pair = url.searchParams.get("pair") ?? "pl-en";
         if (!languagePairs.has(pair)) return response({ error: "Invalid language pair." }, 400, origin);
