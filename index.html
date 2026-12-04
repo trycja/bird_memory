@@ -187,6 +187,9 @@
     .status-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .25rem .75rem; }
     .status-option { display: flex; align-items: center; gap: .6rem; min-height: 44px; cursor: pointer; }
     .status-option input { width: 1.25rem; height: 1.25rem; min-height: 0; flex: none; accent-color: #62cba6; }
+    .status-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+    #clear-status-filter { margin-left: auto; }
+    #practice-filter[aria-pressed="true"] { border-color: #9cebc2; background: #246f52; }
     .difficulty-list { display: grid; gap: .85rem; margin-top: 1rem; }
     .difficulty, .primary, .secondary, .answer, .connect-item {
       border: 1px solid #c9e8e640;
@@ -464,7 +467,7 @@
       <h2 id="choose-title">Choose a difficulty</h2>
       <fieldset class="status-filter">
         <legend>Filter birds by status in Poland</legend>
-        <p>Select any categories to include. Leave all unchecked to use every bird.</p>
+        <p>Select any categories to include. Leave all categories unchecked to use every bird.</p>
         <div class="status-options">
           <label class="status-option"><input type="checkbox" name="status" value="breeding"> Breeding</label>
           <label class="status-option"><input type="checkbox" name="status" value="migrating"> Migrating or wintering</label>
@@ -474,7 +477,11 @@
           <label class="status-option"><input type="checkbox" name="status" value="captive"> Captive origin</label>
         </div>
         <p id="status-filter-message" role="status" aria-live="polite"></p>
-        <button id="clear-status-filter" class="secondary" type="button">Clear filter</button>
+        <div class="status-actions">
+          <button id="practice-filter" class="secondary" type="button" aria-pressed="false" aria-describedby="practice-filter-help" title="Select the lowest-success 20% of matching birds, filling any remaining places with birds without answers.">Birds to practise</button>
+          <span id="practice-filter-help" class="sr-only">Select the lowest-success 20% of matching birds, filling any remaining places with birds without answers.</span>
+          <button id="clear-status-filter" class="secondary" type="button">Clear filter</button>
+        </div>
       </fieldset>
       <div class="difficulty-list">
         <button class="difficulty" type="button" data-mode="0">Starter show<span>Read the Polish name and reveal its English translation.</span></button>
@@ -521,6 +528,7 @@
     const controls = document.getElementById("controls");
     const continuousActions = document.getElementById("continuous-actions");
     const statusInputs = [...document.querySelectorAll('input[name="status"]')];
+    const practiceFilter = document.getElementById("practice-filter");
     const statusFilterMessage = document.getElementById("status-filter-message");
     const clearStatusFilter = document.getElementById("clear-status-filter");
     const difficultyButtons = [...document.querySelectorAll(".difficulty")];
@@ -528,6 +536,8 @@
     let sourceLanguage = "pl";
     let targetLanguage = "en";
     let activeBirds = birds;
+    let birdStats = null;
+    let birdStatsError = "";
     let round = [];
     let mode = 0;
     let index = 0;
@@ -629,17 +639,33 @@
 
     function filteredBirds() {
       const selected = new Set(statusInputs.filter(input => input.checked).map(input => input.value));
-      return selected.size === 0
+      const candidates = selected.size === 0
         ? birds
         : birds.filter(bird => bird.categories.some(category => selected.has(category)));
+      if (practiceFilter.getAttribute("aria-pressed") !== "true") return candidates;
+      if (!birdStats) return [];
+      const rate = bird => {
+        const stats = birdStats.get(bird.id);
+        const attempts = stats ? stats.correct + stats.mistakes : 0;
+        return attempts ? stats.correct / attempts : null;
+      };
+      return [...candidates].sort((a, b) => {
+        const first = rate(a);
+        const second = rate(b);
+        if (first === null) return second === null ? 0 : 1;
+        if (second === null) return -1;
+        return first - second;
+      }).slice(0, Math.ceil(candidates.length * 0.2));
     }
 
     function updateStatusFilter() {
       const count = filteredBirds().length;
-      statusFilterMessage.textContent = count
+      statusFilterMessage.textContent = practiceFilter.getAttribute("aria-pressed") === "true" && !birdStats
+        ? (birdStatsError || "Loading bird progress…")
+        : count
         ? `${count} ${count === 1 ? "bird matches" : "birds match"} this selection.${count < 5 ? " Rounds will be shorter than five birds." : ""}`
         : "No birds match this selection. Choose another status.";
-      clearStatusFilter.disabled = !statusInputs.some(input => input.checked);
+      clearStatusFilter.disabled = practiceFilter.getAttribute("aria-pressed") !== "true" && !statusInputs.some(input => input.checked);
       difficultyButtons.forEach(button => { button.disabled = count === 0; });
     }
 
@@ -1357,6 +1383,12 @@
         if (!game.classList.contains("hidden")) return;
         mode = settings.mode;
         statusInputs.forEach(input => { input.checked = settings.statuses.includes(input.value); });
+        practiceFilter.setAttribute("aria-pressed", String(settings.practice === true));
+        updateStatusFilter();
+      },
+      onBirdStats(rows, error = "") {
+        birdStats = rows === null ? null : new Map(rows.map(row => [row.birdId, row]));
+        birdStatsError = error;
         updateStatusFilter();
       }
     });
@@ -1379,15 +1411,22 @@
     function saveProgressSettings() {
       sharedProgress.saveSettings({
         mode,
-        statuses: statusInputs.filter(input => input.checked).map(input => input.value)
+        statuses: statusInputs.filter(input => input.checked).map(input => input.value),
+        practice: practiceFilter.getAttribute("aria-pressed") === "true"
       });
     }
     statusInputs.forEach(input => input.addEventListener("change", () => {
       updateStatusFilter();
       saveProgressSettings();
     }));
+    practiceFilter.addEventListener("click", () => {
+      practiceFilter.setAttribute("aria-pressed", String(practiceFilter.getAttribute("aria-pressed") !== "true"));
+      updateStatusFilter();
+      saveProgressSettings();
+    });
     clearStatusFilter.addEventListener("click", () => {
       statusInputs.forEach(input => { input.checked = false; });
+      practiceFilter.setAttribute("aria-pressed", "false");
       updateStatusFilter();
       saveProgressSettings();
     });

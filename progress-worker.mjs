@@ -96,7 +96,19 @@ export default {
         if (!languagePairs.has(pair)) return response({ error: "Invalid language pair." }, 400, origin);
         if (url.pathname === "/leaderboard") {
           const leaders = await env.PROGRESS_DB.batch([1, 2, 3].map(mode => env.PROGRESS_DB.prepare(
-            "SELECT profile, mode, score, total, mistakes, rounds, 100.0 * score / (score + mistakes) AS accuracy FROM learning_leaderboard_totals WHERE pair = ? AND mode = ? AND score + mistakes > 0 ORDER BY 100.0 * score / (score + mistakes) DESC, mistakes ASC, total DESC, profile COLLATE NOCASE ASC LIMIT 3"
+            `SELECT profile, mode, score, total, mistakes, rounds, accuracy, overallCorrect,
+                    accuracy * overallCorrect / (overallCorrect + 10.0) AS weightedScore
+             FROM (
+               SELECT t.profile, t.mode, t.score, t.total, t.mistakes, t.rounds,
+                      100.0 * t.score / (t.score + t.mistakes) AS accuracy,
+                      COALESCE(a.score, 0) + COALESCE(b.score, 0) + COALESCE(c.score, 0) AS overallCorrect
+               FROM learning_leaderboard_totals AS t
+               LEFT JOIN learning_leaderboard_totals AS a ON a.profile = t.profile AND a.pair = t.pair AND a.mode = 1
+               LEFT JOIN learning_leaderboard_totals AS b ON b.profile = t.profile AND b.pair = t.pair AND b.mode = 2
+               LEFT JOIN learning_leaderboard_totals AS c ON c.profile = t.profile AND c.pair = t.pair AND c.mode = 3
+               WHERE t.pair = ? AND t.mode = ? AND t.score + t.mistakes > 0
+             )
+             ORDER BY weightedScore DESC, mistakes ASC, total DESC, profile COLLATE NOCASE ASC LIMIT 3`
           ).bind(pair, mode)));
           return response({ scores: leaders.flatMap(result => result.results) }, 200, origin);
         }

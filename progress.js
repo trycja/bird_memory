@@ -1,4 +1,4 @@
-function createSharedProgress({ onSettings, onPairChange }) {
+function createSharedProgress({ onSettings, onPairChange, onBirdStats = () => {} }) {
   const form = document.getElementById("profile-form");
   const nameInput = document.getElementById("profile-name");
   const guestButton = document.getElementById("profile-guest");
@@ -10,8 +10,11 @@ function createSharedProgress({ onSettings, onPairChange }) {
   let profile = "";
   let pair = pairInput.value;
   const guestStats = new Map();
+  const guestBirdStats = new Map();
   let guestSettings = null;
   let selection = 0;
+  let renderVersion = 0;
+  let statsHaveCache = false;
   let settingsVersion = 0;
   let syncing = null;
   let syncAgain = false;
@@ -34,6 +37,7 @@ function createSharedProgress({ onSettings, onPairChange }) {
     const totals = guestTotals();
     summary.textContent = `Guest · Seen: ${totals.seen} · Correct: ${totals.correct} · Mistakes: ${totals.mistakes}.`;
     detailsLink.hidden = true;
+    onBirdStats([...(guestBirdStats.get(pair)?.values() || [])]);
   }
 
   const database = new Promise((resolve, reject) => {
@@ -100,16 +104,17 @@ function createSharedProgress({ onSettings, onPairChange }) {
         stats.set(event.birdId, row);
       }
     }
-    return { birds: [...stats.values()], settings, pending: pending.length };
+    return { birds: [...stats.values()], settings, pending: pending.length, hasCached: Boolean(cached) };
   }
 
   async function render(selected, selectedPair = pair) {
+    const version = ++renderVersion;
     if (!selected) {
       renderGuest();
       return null;
     }
     const data = await snapshot(selected, selectedPair);
-    if (profile !== selected || pair !== selectedPair) return null;
+    if (profile !== selected || pair !== selectedPair || version !== renderVersion) return null;
     const total = data.birds.reduce((sum, row) => {
       sum.seen += row.seen;
       sum.correct += row.correct;
@@ -119,6 +124,8 @@ function createSharedProgress({ onSettings, onPairChange }) {
     summary.textContent = `Profile: ${selected} · Seen: ${total.seen} · Correct: ${total.correct} · Mistakes: ${total.mistakes}.`;
     detailsLink.href = `progress-details.html?profile=${encodeURIComponent(selected)}&pair=${selectedPair}`;
     detailsLink.hidden = false;
+    statsHaveCache = data.hasCached;
+    if (statsHaveCache) onBirdStats(data.birds);
     return data;
   }
 
@@ -193,6 +200,9 @@ function createSharedProgress({ onSettings, onPairChange }) {
       } catch (error) {
         console.error("Progress sync failed:", error);
         setStatus(`Progress sync failed; locally saved changes will retry: ${error.message}`);
+        if (profile && !statsHaveCache) {
+          onBirdStats(null, `Bird progress is unavailable: ${error.message}`);
+        }
       } finally {
         syncing = null;
       }
@@ -233,6 +243,9 @@ function createSharedProgress({ onSettings, onPairChange }) {
     const selectedPair = pair;
     profile = selected;
     nameInput.value = selected;
+    renderVersion++;
+    statsHaveCache = false;
+    onBirdStats(null);
     try {
       await transaction("data", "readwrite", store => store.put(selected, "selected"));
       if (currentSelection !== selection) return;
@@ -246,6 +259,9 @@ function createSharedProgress({ onSettings, onPairChange }) {
     } catch (error) {
       console.error("Could not open profile:", error);
       setStatus(`Could not open profile: ${error.message}`);
+      if (profile === selected && pair === selectedPair && currentSelection === selection) {
+        onBirdStats(null, `Could not load bird progress: ${error.message}`);
+      }
     }
   }
 
@@ -258,6 +274,7 @@ function createSharedProgress({ onSettings, onPairChange }) {
     profile = "";
     nameInput.value = "";
     guestStats.clear();
+    guestBirdStats.clear();
     guestSettings = null;
     await render("");
     try {
@@ -278,6 +295,9 @@ function createSharedProgress({ onSettings, onPairChange }) {
     const currentSelection = ++selection;
     settingsVersion++;
     pair = selectedPair;
+    renderVersion++;
+    statsHaveCache = false;
+    onBirdStats(null);
     onPairChange(pair);
     try {
       await transaction("data", "readwrite", store => store.put(pair, "pair"));
@@ -291,6 +311,7 @@ function createSharedProgress({ onSettings, onPairChange }) {
     } catch (error) {
       console.error("Could not change language pair:", error);
       setStatus(`Could not change language pair: ${error.message}`);
+      if (currentSelection === selection) onBirdStats(null, `Could not load bird progress: ${error.message}`);
     }
   });
   window.addEventListener("online", () => { void sync(); });
@@ -298,14 +319,15 @@ function createSharedProgress({ onSettings, onPairChange }) {
     if (!document.hidden) void sync();
   }, 30000);
   void (async () => {
+    const initialSelection = selection;
     try {
-      const initialSelection = selection;
       const savedPair = await transaction("data", "readonly", store => store.get("pair"));
       if (selection !== initialSelection) return;
       if (savedPair) {
         if (!Object.hasOwn(languagePairs, savedPair)) throw new Error("Saved language pair is not supported.");
         pair = savedPair;
         pairInput.value = pair;
+        onBirdStats(null);
         onPairChange(pair);
       }
       const selected = await transaction("data", "readonly", store => store.get("selected"));
@@ -319,6 +341,7 @@ function createSharedProgress({ onSettings, onPairChange }) {
     } catch (error) {
       console.error("Could not initialize progress:", error);
       setStatus(`Progress storage is unavailable: ${error.message}`);
+      if (selection === initialSelection) onBirdStats(null, `Could not load bird progress: ${error.message}`);
     }
   })();
 
@@ -329,6 +352,11 @@ function createSharedProgress({ onSettings, onPairChange }) {
       } else if (kind === "seen" || kind === "correct" || kind === "mistake") {
         const counter = kind === "mistake" ? "mistakes" : kind;
         guestTotals()[counter]++;
+        if (!guestBirdStats.has(pair)) guestBirdStats.set(pair, new Map());
+        const pairStats = guestBirdStats.get(pair);
+        const row = pairStats.get(birdId) || { birdId, seen: 0, correct: 0, mistakes: 0 };
+        row[counter]++;
+        pairStats.set(birdId, row);
         renderGuest();
       }
     },

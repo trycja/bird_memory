@@ -10,7 +10,7 @@ async function settle() {
   for (let i = 0; i < 30; i++) await new Promise(resolve => setImmediate(resolve));
 }
 
-async function setup(pending = [], data = []) {
+async function setup(pending = [], data = [], initiallyFailGet = false) {
   const stores = {
     events: new Map(pending.map(event => [event.id, event])),
     data: new Map([["selected", "profile"], ...data])
@@ -51,10 +51,12 @@ async function setup(pending = [], data = []) {
   let nextTimer = 0;
   const requests = [];
   const requestDetails = [];
+  const birdUpdates = [];
+  const birdErrors = [];
   const serverEvents = new Map();
-  let failNextGet = false;
+  let failNextGet = initiallyFailGet;
   const context = vm.createContext({
-    document, URL, crypto: { randomUUID },
+    document, URL, structuredClone, crypto: { randomUUID },
     languagePairs: { "pl-en": {}, "da-en": {}, "pl-da": {} },
     console: { error() {} },
     indexedDB: {
@@ -94,10 +96,12 @@ async function setup(pending = [], data = []) {
       };
     }
   });
-  vm.runInContext(`${source}\nthis.progress = createSharedProgress({ onSettings() {}, onPairChange() {} });`, context);
+  context.birdUpdates = birdUpdates;
+  context.birdErrors = birdErrors;
+  vm.runInContext(`${source}\nthis.progress = createSharedProgress({ onSettings() {}, onPairChange() {}, onBirdStats(rows, error) { birdUpdates.push(rows === null ? null : structuredClone(rows)); if (error) birdErrors.push(error); } });`, context);
   await settle();
   return {
-    progress: context.progress, stores, requests, requestDetails, timers, intervals, elements, document,
+    progress: context.progress, stores, requests, requestDetails, timers, intervals, elements, document, birdUpdates, birdErrors,
     async changePair(pair) {
       const input = elements.get("language-pair");
       input.value = pair;
@@ -128,6 +132,36 @@ test("batches nearby events and refreshes once after uploading, not twice", asyn
   assert.equal(app.stores.events.size, 0);
   assert.equal(app.stores.data.get("pair-profile:pl-en:profile").birds[0].seen, 5);
   assert.match(app.elements.get("profile-summary-text").textContent, /Seen: 5/);
+});
+
+test("publishes pending per-bird progress and isolates guest statistics by language pair", async () => {
+  const app = await setup();
+  app.progress.record("mistake", "bird");
+  await settle();
+  assert.deepEqual(app.birdUpdates.at(-1), [{ birdId: "bird", seen: 0, correct: 0, mistakes: 1 }]);
+
+  await app.elements.get("profile-guest").listeners.click();
+  await settle();
+  assert.deepEqual(app.birdUpdates.at(-1), []);
+  app.progress.record("correct", "guest-bird");
+  app.progress.record("mistake", "guest-bird");
+  assert.deepEqual(app.birdUpdates.at(-1), [{ birdId: "guest-bird", seen: 0, correct: 1, mistakes: 1 }]);
+  await app.changePair("pl-da");
+  assert.deepEqual(app.birdUpdates.at(-1), []);
+  app.progress.record("mistake", "other-bird");
+  await app.changePair("pl-en");
+  assert.deepEqual(app.birdUpdates.at(-1), [{ birdId: "guest-bird", seen: 0, correct: 1, mistakes: 1 }]);
+  await app.elements.get("profile-guest").listeners.click();
+  assert.deepEqual(app.birdUpdates.at(-1), []);
+});
+
+test("reports unavailable bird statistics when a profile has no cache and cannot sync", async () => {
+  const app = await setup([], [], true);
+  assert.equal(app.birdUpdates.at(-1), null);
+  assert.match(app.birdErrors.at(-1), /Bird progress is unavailable: Database unavailable/);
+  app.intervals[0]();
+  await settle();
+  assert.deepEqual(app.birdUpdates.at(-1), []);
 });
 
 test("drains an offline backlog without a redundant final refresh", async () => {

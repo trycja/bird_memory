@@ -37,7 +37,7 @@ test("status selection includes any selected category and no selection includes 
     { value: "rare", checked: false },
     { value: "captive", checked: false }
   ];
-  const game = vm.createContext({ birds, statusInputs });
+  const game = vm.createContext({ birds, statusInputs, practiceFilter: { getAttribute: () => "false" }, birdStats: new Map() });
   vm.runInContext(html.slice(start, end), game);
   assert.equal(game.filteredBirds().length, birds.length);
   statusInputs[0].checked = true;
@@ -46,4 +46,56 @@ test("status selection includes any selected category and no selection includes 
   assert.ok(result.some(bird => bird.pl === "Raróg górski"));
   assert.ok(result.every(bird => bird.categories.includes("breeding") || bird.categories.includes("captive")));
   assert.equal(result.length, birds.filter(bird => bird.categories.includes("breeding") || bird.categories.includes("captive")).length);
+});
+
+test("practice selects the lowest 20 percent after status filtering, filling with unanswered birds", () => {
+  const candidates = Array.from({ length: 11 }, (_, i) => ({ id: String(i), categories: [i === 10 ? "rare" : "breeding"] }));
+  const statusInputs = [{ value: "breeding", checked: true }, { value: "rare", checked: false }];
+  const practiceFilter = { pressed: "true", getAttribute() { return this.pressed; } };
+  const birdStats = new Map([
+    ["3", { correct: 0, mistakes: 1 }],
+    ["5", { correct: 1, mistakes: 1 }],
+    ["7", { correct: 1, mistakes: 0 }],
+    ["10", { correct: 0, mistakes: 2 }]
+  ]);
+  const game = vm.createContext({ birds: candidates, statusInputs, practiceFilter, birdStats });
+  vm.runInContext(html.slice(start, end), game);
+  assert.deepEqual(Array.from(game.filteredBirds(), bird => bird.id), ["3", "5"]);
+  birdStats.delete("5");
+  birdStats.delete("7");
+  assert.deepEqual(Array.from(game.filteredBirds(), bird => bird.id), ["3", "0"]);
+  statusInputs[1].checked = true;
+  assert.deepEqual(Array.from(game.filteredBirds(), bird => bird.id), ["3", "10", "0"]);
+  practiceFilter.pressed = "false";
+  assert.equal(game.filteredBirds().length, 11);
+});
+
+test("practice button toggles the filter and clear filter resets it", () => {
+  const start = html.indexOf('    practiceFilter.addEventListener("click"');
+  const end = html.indexOf("    difficultyButtons.forEach(button => {", start);
+  assert.ok(start !== -1 && end !== -1);
+  const practiceFilter = {
+    pressed: "false",
+    getAttribute() { return this.pressed; },
+    setAttribute(name, value) { this.pressed = value; },
+    addEventListener(name, callback) { this.click = callback; }
+  };
+  const clearStatusFilter = { addEventListener(name, callback) { this.click = callback; } };
+  const statusInputs = [{ checked: true }];
+  const saved = [];
+  const game = vm.createContext({
+    practiceFilter, clearStatusFilter, statusInputs,
+    updateStatusFilter() {},
+    saveProgressSettings() { saved.push(practiceFilter.pressed); }
+  });
+  vm.runInContext(html.slice(start, end), game);
+  practiceFilter.click();
+  assert.equal(practiceFilter.pressed, "true");
+  practiceFilter.click();
+  assert.equal(practiceFilter.pressed, "false");
+  practiceFilter.click();
+  clearStatusFilter.click();
+  assert.equal(practiceFilter.pressed, "false");
+  assert.equal(statusInputs[0].checked, false);
+  assert.deepEqual(saved, ["true", "false", "true", "false"]);
 });

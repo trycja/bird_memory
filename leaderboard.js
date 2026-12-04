@@ -16,7 +16,7 @@ function render(scores) {
     const entries = document.createElement("ol");
     for (const score of scores.filter(item => item.mode === mode)) {
       const item = document.createElement("li");
-      item.textContent = `${score.profile} — ${score.accuracy.toFixed(1)}% accuracy · ${score.score} correct · ${score.mistakes} ${score.mistakes === 1 ? "mistake" : "mistakes"} · ${score.rounds} ${score.rounds === 1 ? "round" : "rounds"}`;
+      item.textContent = `${score.profile} — ${score.weightedScore.toFixed(1)}% ranking score · ${score.accuracy.toFixed(1)}% accuracy · ${score.score} correct · ${score.mistakes} ${score.mistakes === 1 ? "mistake" : "mistakes"} · ${score.rounds} ${score.rounds === 1 ? "round" : "rounds"} · ${score.overallCorrect} correct across games`;
       entries.append(item);
     }
     if (!entries.children.length) {
@@ -43,6 +43,9 @@ async function load() {
     if (!response.ok) throw new Error(`Leaderboard service returned HTTP ${response.status}.`);
     const data = await response.json();
     if (!data || !Array.isArray(data.scores)) throw new Error("Leaderboard service returned invalid score data.");
+    if (!data.scores.every(score => Number.isFinite(score.weightedScore) && Number.isSafeInteger(score.overallCorrect))) {
+      throw new Error("Leaderboard ranking data is unavailable; update the progress Worker.");
+    }
     if (version !== loadVersion) return;
     render(data.scores);
     status.textContent = "";

@@ -76,6 +76,10 @@ function event(id, kind, extra = {}) {
   return { id: `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`, kind, occurredAt: "2026-01-01T00:00:00.000Z", ...extra };
 }
 
+function weighted(row, overallCorrect = row.score) {
+  return { ...row, overallCorrect, weightedScore: row.accuracy * overallCorrect / (overallCorrect + 10) };
+}
+
 test("syncs profiles independently and retries events without double-counting", { skip: !sqlite && "A Node version with built-in SQLite is required" }, async () => {
   const { db, call } = await setup();
   try {
@@ -83,14 +87,14 @@ test("syncs profiles independently and retries events without double-counting", 
       event(1, "seen", { birdId: "Columba livia" }),
       event(2, "mistake", { birdId: "Columba livia" }),
       event(3, "correct", { birdId: "Columba livia" }),
-      event(4, "settings", { settings: { mode: 3, statuses: ["breeding"] } })
+      event(4, "settings", { settings: { mode: 3, statuses: ["breeding"], practice: true } })
     ];
     assert.equal((await call("POST", "  Bird Fan  ", events)).status, 200);
     assert.equal((await call("POST", "bird fan", events)).status, 200);
     assert.equal((await call("POST", "other", [event(5, "seen", { birdId: "Columba livia" })])).status, 200);
     const data = await (await call("GET", "BIRD FAN")).json();
     assert.deepEqual(data.birds, [{ birdId: "Columba livia", seen: 1, correct: 1, mistakes: 1 }]);
-    assert.deepEqual(data.settings.value, { mode: 3, statuses: ["breeding"] });
+    assert.deepEqual(data.settings.value, { mode: 3, statuses: ["breeding"], practice: true });
     assert.deepEqual(data.scores, []);
     assert.equal((await (await call("GET", "other")).json()).birds[0].seen, 1);
   } finally {
@@ -159,7 +163,7 @@ test("keeps the best score per mode and breaks ties by fewer mistakes", { skip: 
   }
 });
 
-test("ranks the top three profiles per game by overall attempt accuracy", { skip: !sqlite && "A Node version with built-in SQLite is required" }, async () => {
+test("ranks the top three profiles per game by weighted accuracy", { skip: !sqlite && "A Node version with built-in SQLite is required" }, async () => {
   const { db, call, callLeaderboard } = await setup();
   try {
     const scores = [
@@ -175,12 +179,37 @@ test("ranks the top three profiles per game by overall attempt accuracy", { skip
     }
     const data = await (await callLeaderboard()).json();
     assert.deepEqual(data.scores, [
-      { profile: "charlie", mode: 1, score: 5, total: 5, mistakes: 0, rounds: 1, accuracy: 100 },
-      { profile: "beta", mode: 1, score: 4, total: 5, mistakes: 1, rounds: 1, accuracy: 80 },
-      { profile: "delta", mode: 1, score: 4, total: 5, mistakes: 1, rounds: 1, accuracy: 80 },
-      { profile: "alpha", mode: 2, score: 3, total: 3, mistakes: 1, rounds: 1, accuracy: 75 }
+      weighted({ profile: "charlie", mode: 1, score: 5, total: 5, mistakes: 0, rounds: 1, accuracy: 100 }),
+      weighted({ profile: "alpha", mode: 1, score: 5, total: 5, mistakes: 2, rounds: 1, accuracy: 500 / 7 }, 8),
+      weighted({ profile: "beta", mode: 1, score: 4, total: 5, mistakes: 1, rounds: 1, accuracy: 80 }),
+      weighted({ profile: "alpha", mode: 2, score: 3, total: 3, mistakes: 1, rounds: 1, accuracy: 75 }, 8)
     ]);
     assert.equal((await callLeaderboard("POST")).status, 405);
+  } finally {
+    db.close();
+  }
+});
+
+test("rewards experience across games and keeps language pairs separate", { skip: !sqlite && "A Node version with built-in SQLite is required" }, async () => {
+  const { db, call, callLeaderboard } = await setup();
+  try {
+    const experienced = Array.from({ length: 20 }, (_, i) =>
+      event(i + 1, "score", { score: { mode: 2, score: 5, total: 5, mistakes: i < 3 ? 3 : 2 } }));
+    const otherGame = Array.from({ length: 20 }, (_, i) =>
+      event(i + 21, "score", { score: { mode: 1, score: 5, total: 5, mistakes: 0 } }));
+    await call("POST", "experienced", experienced, "/progress", "pl-en");
+    await call("POST", "new", [event(41, "score", { score: { mode: 2, score: 1, total: 1, mistakes: 0 } })], "/progress", "pl-en");
+    await call("POST", "new", otherGame, "/progress", "da-en");
+    await call("POST", "veteran", [
+      ...otherGame.map((entry, i) => ({ ...entry, id: event(i + 42, "score").id })),
+      event(62, "score", { score: { mode: 2, score: 1, total: 1, mistakes: 0 } })
+    ], "/progress", "pl-en");
+    const leaders = (await (await callLeaderboard("GET", "pl-en")).json()).scores.filter(row => row.mode === 2);
+    assert.deepEqual(leaders.map(row => row.profile), ["veteran", "experienced", "new"]);
+    assert.deepEqual(leaders.map(row => row.overallCorrect), [101, 100, 1]);
+    assert.ok(Math.abs(leaders[1].accuracy - 70) < 0.1);
+    assert.ok(Math.abs(leaders[1].weightedScore - 63.6) < 0.1);
+    assert.ok(Math.abs(leaders[2].weightedScore - 9.1) < 0.1);
   } finally {
     db.close();
   }
@@ -231,7 +260,7 @@ test("backfills existing history and safely reapplies the schema without double-
     assert.deepEqual(before.birds, [{ birdId: "bird", seen: 1, correct: 1, mistakes: 0 }]);
     assert.deepEqual(before.scores, [{ mode: 1, score: 3, total: 4, mistakes: 0 }]);
     assert.deepEqual((await (await callLeaderboard()).json()).scores,
-      [{ profile: "profile", mode: 1, score: 9, total: 12, mistakes: 0, rounds: 3, accuracy: 100 }]);
+      [weighted({ profile: "profile", mode: 1, score: 9, total: 12, mistakes: 0, rounds: 3, accuracy: 100 })]);
     db.exec(schema);
     assert.deepEqual(await (await call("GET", "profile")).json(), before);
     const next = event(7, "mistake", { birdId: "bird" });
@@ -243,13 +272,13 @@ test("backfills existing history and safely reapplies the schema without double-
       [{ birdId: "bird", seen: 1, correct: 1, mistakes: 1 }]);
     await call("POST", "profile", [event(8, "score", { score: { mode: 1, score: 4, total: 5, mistakes: 1 } })]);
     assert.deepEqual((await (await callLeaderboard()).json()).scores,
-      [{ profile: "profile", mode: 1, score: 13, total: 17, mistakes: 1, rounds: 4, accuracy: 100 * 13 / 14 }]);
+      [weighted({ profile: "profile", mode: 1, score: 13, total: 17, mistakes: 1, rounds: 4, accuracy: 100 * 13 / 14 })]);
   } finally {
     db.close();
   }
 });
 
-test("uses indexed bounded reads even with a large event and score history", { skip: !sqlite && "A Node version with built-in SQLite is required" }, async () => {
+test("uses indexed summaries even with a large event and score history", { skip: !sqlite && "A Node version with built-in SQLite is required" }, async () => {
   const { db, call, callLeaderboard, queries } = await setup();
   try {
     db.exec(`
@@ -267,7 +296,9 @@ test("uses indexed bounded reads even with a large event and score history", { s
     for (const { sql, params } of queries) {
       const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params).map(row => row.detail).join("\n");
       assert.match(plan, /SEARCH .* USING (?:COVERING )?INDEX/, sql);
-      assert.doesNotMatch(plan, /SCAN |TEMP B-TREE/, sql);
+      assert.doesNotMatch(plan, /SCAN /, sql);
+      if (sql.includes("AS weightedScore")) assert.match(plan, /TEMP B-TREE FOR ORDER BY/, sql);
+      else assert.doesNotMatch(plan, /TEMP B-TREE/, sql);
       if (!sql.includes("learning_bird_totals")) assert.match(sql, /LIMIT [13]$/);
     }
     assert.equal(queries.length, 8);
@@ -297,12 +328,17 @@ test("preserves personal best scores while leaderboard matches cumulative attemp
           SUM(mistakes) AS mistakes, COUNT(*) AS rounds,
           100.0 * SUM(score) / (SUM(score) + SUM(mistakes)) AS accuracy
         FROM learning_scores GROUP BY profile, mode HAVING SUM(score) + SUM(mistakes) > 0
+      ), weighted AS (
+        SELECT *, SUM(score) OVER (PARTITION BY profile) AS overallCorrect
+        FROM totals
       ), ranked_scores AS (
-        SELECT *, ROW_NUMBER() OVER (
-          PARTITION BY mode ORDER BY accuracy DESC, mistakes ASC, total DESC, profile COLLATE NOCASE ASC
-        ) AS leaderboard_rank FROM totals
+        SELECT *, accuracy * overallCorrect / (overallCorrect + 10.0) AS weightedScore,
+          ROW_NUMBER() OVER (
+            PARTITION BY mode ORDER BY accuracy * overallCorrect / (overallCorrect + 10.0) DESC,
+              mistakes ASC, total DESC, profile COLLATE NOCASE ASC
+          ) AS leaderboard_rank FROM weighted
       )
-      SELECT profile, mode, score, total, mistakes, rounds, accuracy FROM ranked_scores
+      SELECT profile, mode, score, total, mistakes, rounds, accuracy, overallCorrect, weightedScore FROM ranked_scores
       WHERE leaderboard_rank <= 3 ORDER BY mode, leaderboard_rank
     `).all().map(row => ({ ...row }));
     assert.deepEqual((await (await callLeaderboard()).json()).scores, expected);
@@ -324,9 +360,9 @@ test("accumulates all rounds once and weights accuracy by attempts, including Co
     assert.equal((await call("POST", "profile", scores)).status, 200);
     assert.equal((await call("POST", "PROFILE", scores)).status, 200);
     assert.deepEqual((await (await callLeaderboard()).json()).scores, [
-      { profile: "profile", mode: 1, score: 1, total: 6, mistakes: 5, rounds: 2, accuracy: 100 / 6 },
-      { profile: "profile", mode: 2, score: 8, total: 8, mistakes: 2, rounds: 2, accuracy: 80 },
-      { profile: "profile", mode: 3, score: 0, total: 5, mistakes: 5, rounds: 1, accuracy: 0 }
+      weighted({ profile: "profile", mode: 1, score: 1, total: 6, mistakes: 5, rounds: 2, accuracy: 100 / 6 }, 9),
+      weighted({ profile: "profile", mode: 2, score: 8, total: 8, mistakes: 2, rounds: 2, accuracy: 80 }, 9),
+      weighted({ profile: "profile", mode: 3, score: 0, total: 5, mistakes: 5, rounds: 1, accuracy: 0 }, 9)
     ]);
   } finally {
     db.close();
@@ -345,7 +381,7 @@ test("upgrades the best-round schema and retries cumulative backfill without dou
     seedLegacy("profile", scores);
     db.exec(schema);
     db.exec(schema);
-    const expected = [{ profile: "profile", mode: 2, score: 8, total: 8, mistakes: 2, rounds: 2, accuracy: 80 }];
+    const expected = [weighted({ profile: "profile", mode: 2, score: 8, total: 8, mistakes: 2, rounds: 2, accuracy: 80 })];
     assert.deepEqual((await (await callLeaderboard()).json()).scores, expected);
     await call("POST", "profile", scores);
     db.exec("DELETE FROM progress_schema_migrations WHERE version = 2");
@@ -354,22 +390,25 @@ test("upgrades the best-round schema and retries cumulative backfill without dou
     assert.deepEqual((await (await callLeaderboard()).json()).scores, expected);
     await call("POST", "profile", [event(3, "score", { score: { mode: 2, score: 2, total: 2, mistakes: 3 } })]);
     assert.deepEqual((await (await callLeaderboard()).json()).scores,
-      [{ profile: "profile", mode: 2, score: 10, total: 10, mistakes: 5, rounds: 3, accuracy: 100 * 10 / 15 }]);
+      [weighted({ profile: "profile", mode: 2, score: 10, total: 10, mistakes: 5, rounds: 3, accuracy: 100 * 10 / 15 })]);
   } finally {
     db.close();
   }
 });
 
-test("breaks accuracy ties by fewer mistakes then more questions and excludes no-attempt scores", { skip: !sqlite && "A Node version with built-in SQLite is required" }, async () => {
+test("breaks weighted ties by fewer mistakes then more questions and excludes no-attempt scores", { skip: !sqlite && "A Node version with built-in SQLite is required" }, async () => {
   const { db, call, callLeaderboard } = await setup();
   try {
     await call("POST", "more-mistakes", [event(1, "score", { score: { mode: 1, score: 4, total: 5, mistakes: 4 } })]);
     await call("POST", "fewer-mistakes", [event(2, "score", { score: { mode: 1, score: 1, total: 2, mistakes: 1 } })]);
     await call("POST", "more-questions", [event(3, "score", { score: { mode: 1, score: 1, total: 5, mistakes: 1 } })]);
     await call("POST", "no-attempts", [event(4, "score", { score: { mode: 1, score: 0, total: 5, mistakes: 0 } })]);
+    await call("POST", "fewer-mistakes", [event(5, "score", { score: { mode: 2, score: 3, total: 3, mistakes: 0 } })]);
+    await call("POST", "more-questions", [event(6, "score", { score: { mode: 2, score: 3, total: 3, mistakes: 0 } })]);
     const data = await (await callLeaderboard()).json();
-    assert.deepEqual(data.scores.map(row => row.profile), ["more-questions", "fewer-mistakes", "more-mistakes"]);
-    assert.ok(data.scores.every(row => row.accuracy === 50));
+    const modeOne = data.scores.filter(row => row.mode === 1);
+    assert.deepEqual(modeOne.map(row => row.profile), ["more-questions", "fewer-mistakes", "more-mistakes"]);
+    assert.ok(modeOne.every(row => row.accuracy === 50 && row.overallCorrect === 4));
   } finally {
     db.close();
   }
@@ -421,7 +460,9 @@ test("isolates bird counts, settings, personal scores and rankings for every lan
     for (const { sql, params } of queries) {
       const plan = db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...params).map(row => row.detail).join("\n");
       assert.match(plan, /SEARCH .* USING (?:COVERING )?INDEX/);
-      assert.doesNotMatch(plan, /SCAN |TEMP B-TREE/);
+      assert.doesNotMatch(plan, /SCAN /);
+      if (sql.includes("AS weightedScore")) assert.match(plan, /TEMP B-TREE FOR ORDER BY/);
+      else assert.doesNotMatch(plan, /TEMP B-TREE/);
     }
   } finally {
     db.close();
@@ -449,7 +490,7 @@ test("upgrades cumulative history to Polish-English and forwards legacy rollout 
     assert.deepEqual((await (await call("GET", "profile")).json()).birds,
       [{ birdId: "bird", seen: 1, correct: 1, mistakes: 0 }]);
     assert.deepEqual((await (await callLeaderboard()).json()).scores,
-      [{ profile: "profile", mode: 2, score: 8, total: 8, mistakes: 2, rounds: 2, accuracy: 80 }]);
+      [weighted({ profile: "profile", mode: 2, score: 8, total: 8, mistakes: 2, rounds: 2, accuracy: 80 })]);
     for (const pair of ["da-en", "pl-da"]) {
       assert.deepEqual(await (await call("GET", "profile", undefined, "/progress", pair)).json(),
         { birds: [], settings: null, scores: [] });

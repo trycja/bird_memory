@@ -31,8 +31,8 @@ test("shows cumulative accuracy, attempts and rounds separately for each game", 
         ok: true,
         json: async () => ({
           scores: [
-            { profile: "overall", mode: 1, score: 1, total: 6, mistakes: 5, rounds: 2, accuracy: 100 / 6 },
-            { profile: "connect", mode: 2, score: 1, total: 1, mistakes: 1, rounds: 1, accuracy: 50 }
+            { profile: "overall", mode: 1, score: 1, total: 6, mistakes: 5, rounds: 2, accuracy: 100 / 6, overallCorrect: 1, weightedScore: 100 / 66 },
+            { profile: "connect", mode: 2, score: 1, total: 1, mistakes: 1, rounds: 1, accuracy: 50, overallCorrect: 5, weightedScore: 50 / 3 }
           ]
         })
       };
@@ -43,9 +43,27 @@ test("shows cumulative accuracy, attempts and rounds separately for each game", 
   assert.equal(status.textContent, "");
   assert.equal(list.children.length, 3);
   assert.equal(list.children[0].children[0].textContent, "Pick a translation");
-  assert.match(list.children[0].children[1].children[0].textContent, /16\.7% accuracy.*1 correct.*5 mistakes.*2 rounds/);
+  assert.match(list.children[0].children[1].children[0].textContent, /1\.5% ranking score.*16\.7% accuracy.*1 correct.*5 mistakes.*2 rounds.*1 correct across games/);
   assert.equal(list.children[1].children[0].textContent, "Connect");
-  assert.match(list.children[1].children[1].children[0].textContent, /50\.0% accuracy.*1 correct.*1 mistake \u00b7 1 round$/);
+  assert.match(list.children[1].children[1].children[0].textContent, /16\.7% ranking score.*50\.0% accuracy.*1 correct.*1 mistake \u00b7 1 round.*5 correct across games$/);
   assert.equal(list.children[2].children[0].textContent, "Type it in");
   assert.equal(list.children[2].children[1].children[0].textContent, "No scores yet");
+});
+
+test("reports when the Worker does not yet provide weighted ranking data", async () => {
+  const status = {};
+  const list = { replaceChildren() {} };
+  const pairInput = { value: "pl-en", addEventListener() {} };
+  const context = vm.createContext({
+    URL, URLSearchParams, console: { error() {} }, location: { search: "" },
+    languagePairs: { "pl-en": {} },
+    document: {
+      querySelector() { return { content: "https://worker.example/progress" }; },
+      getElementById(id) { return id === "leaderboard-list" ? list : id === "leaderboard-pair" ? pairInput : status; }
+    },
+    async fetch() { return { ok: true, json: async () => ({ scores: [{ accuracy: 100 }] }) }; }
+  });
+  vm.runInContext(source, context);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(status.textContent, /update the progress Worker/);
 });
