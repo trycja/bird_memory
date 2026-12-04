@@ -17,7 +17,7 @@ function node() {
 
 async function setup({ pending = [], response, offline = false, cached = null, daily = null } = {}) {
   const elements = new Map();
-  const buttons = ["birds", "overall", "daily"].map(view => Object.assign(node(), { dataset: { view } }));
+  const buttons = ["daily", "overall", "birds"].map(view => Object.assign(node(), { dataset: { view } }));
   const data = new Map([["pair-profile:pl-en:player", cached], ["details-daily:pl-en:player", daily]]);
   const database = {
     close() {},
@@ -67,10 +67,16 @@ test("switches views and excludes accepted pending events from server totals and
     pending,
     response: { birds: [{ birdId: "bird", seen: 1, correct: 1, mistakes: 0 }], daily: [{ day: today, correct: 1, mistakes: 0 }], acceptedIds: ["already-synced"] }
   });
+  assert.equal(app.buttons[0]["aria-pressed"], "true");
+  assert.equal(app.elements.get("details-title").textContent, "Success rate: last 30 days");
   app.buttons[1].listeners.click();
-  assert.equal(app.elements.get("details-result").textContent, "50.0% (1 correct, 1 incorrect)");
+  assert.equal(app.elements.get("overall-gauge").hidden, false);
+  assert.equal(app.elements.get("gauge-fill")["stroke-dasharray"], "50 100");
+  assert.equal(app.elements.get("gauge-value").textContent, "50.0%");
+  assert.equal(app.elements.get("gauge-counts").textContent, "1 correct, 1 incorrect");
   assert.equal(app.buttons[1]["aria-pressed"], "true");
-  app.buttons[2].listeners.click();
+  app.buttons[0].listeners.click();
+  assert.equal(app.elements.get("overall-gauge").hidden, true);
   const rows = app.elements.get("daily-values-list").children;
   const bars = app.elements.get("chart-columns").children;
   const labels = app.elements.get("chart-labels").children;
@@ -80,8 +86,23 @@ test("switches views and excludes accepted pending events from server totals and
   assert.equal(rows[29].children[0].textContent, today);
   assert.equal(labels[0].textContent, today.slice(5));
   assert.equal(bars[0].children[0].style.height, "50%");
+  assert.equal(bars[0].children[0].children[0].textContent, "50.0%");
   assert.equal(rows[29].children[1].textContent, "50.0% (1 correct, 1 incorrect)");
   assert.equal(rows[0].children[1].textContent, "No attempts");
+});
+
+test("overall gauge handles zero, full success and no attempts", async () => {
+  for (const [correct, mistakes, fill, value] of [[0, 1, "0 100", "0.0%"], [1, 0, "100 100", "100.0%"]]) {
+    const app = await setup({ response: { birds: [{ birdId: "bird", seen: 1, correct, mistakes }], daily: [], acceptedIds: [] } });
+    app.buttons[1].listeners.click();
+    assert.equal(app.elements.get("overall-gauge").hidden, false);
+    assert.equal(app.elements.get("gauge-fill")["stroke-dasharray"], fill);
+    assert.equal(app.elements.get("gauge-value").textContent, value);
+  }
+  const app = await setup({ response: { birds: [], daily: [], acceptedIds: [] } });
+  app.buttons[1].listeners.click();
+  assert.equal(app.elements.get("overall-gauge").hidden, true);
+  assert.equal(app.elements.get("details-result").textContent, "No attempts");
 });
 
 test("chart distinguishes zero success from days without attempts", async () => {
@@ -94,23 +115,25 @@ test("chart distinguishes zero success from days without attempts", async () => 
       acceptedIds: []
     }
   });
-  app.buttons[2].listeners.click();
+  app.buttons[0].listeners.click();
   const rows = app.elements.get("daily-values-list").children;
   const bars = app.elements.get("chart-columns").children;
   assert.equal(bars.length, 2);
   assert.equal(bars[0].children[0].style.height, "100%");
+  assert.equal(bars[0].children[0].children[0].textContent, "100.0%");
   assert.equal(bars[1].children[0].style.height, "0%");
+  assert.equal(bars[1].children[0].children[0].textContent, "0.0%");
   assert.equal(bars[1].children[0].className, "chart-bar zero");
   assert.equal(rows[29].children[1].textContent, "0.0% (0 correct, 1 incorrect)");
   assert.equal(rows[0].children[1].textContent, "No attempts");
-  app.buttons[0].listeners.click();
+  app.buttons[2].listeners.click();
   assert.equal(app.elements.get("details-list").children.length, 1);
   assert.equal(app.elements.get("daily-chart").hidden, true);
 });
 
 test("shows an empty state when none of the last 30 days has attempts", async () => {
   const app = await setup({ response: { birds: [], daily: [], acceptedIds: [] } });
-  app.buttons[2].listeners.click();
+  app.buttons[0].listeners.click();
   assert.equal(app.elements.get("daily-chart").hidden, true);
   assert.equal(app.elements.get("chart-columns").children.length, 0);
   assert.equal(app.elements.get("daily-values-list").children.length, 30);
@@ -119,7 +142,7 @@ test("shows an empty state when none of the last 30 days has attempts", async ()
 
 test("reports missing offline daily history rather than showing zero rates", async () => {
   const app = await setup({ offline: true, cached: { birds: [] } });
-  app.buttons[2].listeners.click();
+  app.buttons[0].listeners.click();
   assert.match(app.elements.get("details-status").textContent, /unavailable offline/);
   assert.equal(app.elements.get("details-list").children.length, 0);
 });

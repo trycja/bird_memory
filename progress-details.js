@@ -10,6 +10,10 @@ const dailyValues = document.getElementById("daily-values");
 const dailyValuesList = document.getElementById("daily-values-list");
 const title = document.getElementById("details-title");
 const result = document.getElementById("details-result");
+const overallGauge = document.getElementById("overall-gauge");
+const gaugeFill = document.getElementById("gauge-fill");
+const gaugeValue = document.getElementById("gauge-value");
+const gaugeCounts = document.getElementById("gauge-counts");
 const viewButtons = [...document.querySelectorAll(".views button")];
 const profile = new URLSearchParams(location.search).get("profile")?.trim().normalize("NFC").toLowerCase();
 const pair = new URLSearchParams(location.search).get("pair") ?? "pl-en";
@@ -43,9 +47,13 @@ function renderBirds(rows) {
   }
 }
 
+function formatPercent(correct, total) {
+  return `${(100 * correct / total).toFixed(1)}%`;
+}
+
 function formatRate(correct, mistakes) {
   const total = correct + mistakes;
-  return total ? `${(100 * correct / total).toFixed(1)}% (${correct} correct, ${mistakes} incorrect)` : "No attempts";
+  return total ? `${formatPercent(correct, total)} (${correct} correct, ${mistakes} incorrect)` : "No attempts";
 }
 
 function last30Days(today, rows) {
@@ -203,6 +211,7 @@ async function load() {
   function show(view) {
     for (const button of viewButtons) button.setAttribute("aria-pressed", String(button.dataset.view === view));
     list.replaceChildren();
+    overallGauge.hidden = true;
     chart.hidden = true;
     dailyValues.hidden = true;
     chartColumns.replaceChildren();
@@ -217,7 +226,15 @@ async function load() {
     } else if (view === "overall") {
       title.textContent = "Success rate";
       const totals = rows.reduce((sum, row) => ({ correct: sum.correct + row.correct, mistakes: sum.mistakes + row.mistakes }), { correct: 0, mistakes: 0 });
-      result.textContent = formatRate(totals.correct, totals.mistakes);
+      const attempts = totals.correct + totals.mistakes;
+      if (attempts) {
+        overallGauge.hidden = false;
+        gaugeFill.setAttribute("stroke-dasharray", `${100 * totals.correct / attempts} 100`);
+        gaugeValue.textContent = formatPercent(totals.correct, attempts);
+        gaugeCounts.textContent = `${totals.correct} correct, ${totals.mistakes} incorrect`;
+      } else {
+        result.textContent = "No attempts";
+      }
     } else {
       title.textContent = "Success rate: last 30 days";
       if (!synced && !daily) {
@@ -234,7 +251,7 @@ async function load() {
       const columns = `repeat(${daysWithAttempts.length}, minmax(1.25rem, 1fr))`;
       chartColumns.style.gridTemplateColumns = columns;
       chartLabels.style.gridTemplateColumns = columns;
-      chartPlot.style.minWidth = `${daysWithAttempts.length * 23}px`;
+      chartPlot.style.minWidth = `${daysWithAttempts.length * 50}px`;
       for (const row of daysWithAttempts) {
         const attempts = row.correct + row.mistakes;
         const column = document.createElement("div");
@@ -243,6 +260,10 @@ async function load() {
         const bar = document.createElement("div");
         bar.className = row.correct ? "chart-bar" : "chart-bar zero";
         bar.style.height = `${100 * row.correct / attempts}%`;
+        const value = document.createElement("span");
+        value.className = "chart-value";
+        value.textContent = formatPercent(row.correct, attempts);
+        bar.append(value);
         column.append(bar);
         chartColumns.append(column);
         const label = document.createElement("span");
@@ -262,7 +283,7 @@ async function load() {
     }
   }
   for (const button of viewButtons) button.addEventListener("click", () => show(button.dataset.view));
-  show("birds");
+  show("daily");
 }
 
 void load();
